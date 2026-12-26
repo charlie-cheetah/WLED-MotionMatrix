@@ -46,8 +46,6 @@ At 64×64 the water runs at about 40 frames per second and the other five at 43,
 3. In WLED open *Config → Security & Updates → Manual OTA Update* and choose that file. Settings and presets stay. WLED accepts the file only from a device in the same subnet unless you change that option, and since 16.1.0 the settings page lets you switch it off only from that subnet.
 4. Choose one of the **Tilt** effects.
 
-**Tilt Holes is newer than release 16.1.0-mm1.** Until the next release, [build the firmware yourself](#build-it-yourself) to get it.
-
 If "down" is on the wrong side, hold the panel upright, open **Info** and press **Panel is upright now**.
 
 Updating from the official WLED installer or release page replaces this firmware and removes the effects.

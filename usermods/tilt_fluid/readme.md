@@ -116,8 +116,6 @@ Colours: the palette colours the sand, as in Tilt Sand. *Glass* and *Wood* are t
 
 <img src="../../images/motionmatrix/holes.gif" width="256" alt="Tilt Holes, preview">
 
-New after release 16.1.0-mm1: build the firmware yourself to get it, until there is a newer release.
-
 The wooden labyrinth game. Tilt the panel to roll the steel ball along the line to the pulsing goal, past the holes. A ball that falls in comes back at the start of the same board. The goal brings the next level: a new board with more holes, which begins where the ball is. The way that the line shows never has a hole, so every board can be solved.
 
 Play it like the real one, **lying flat in the hands and tilted a little**. A panel that stands upright pulls the ball straight down all the time, and it falls into one hole after another.
