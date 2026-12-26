@@ -1,17 +1,17 @@
 # Tilt effects
 
-Five 2D effects that follow an accelerometer: **Tilt Fluid** (water), **Tilt Sand**, **Tilt Maze**, **Tilt Lava** and **Tilt Hourglass**. Made for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix) with its built-in QMI8658 sensor and HUB75 panels.
+Six 2D effects that follow an accelerometer: **Tilt Fluid** (water), **Tilt Sand**, **Tilt Maze**, **Tilt Lava**, **Tilt Hourglass** and **Tilt Holes** (the wooden labyrinth game). Made for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix) with its built-in QMI8658 sensor and HUB75 panels.
 
 The pictures are rendered on a PC with the same code that runs on the panel.
 
 ## Demo mode: without an accelerometer
 
-All five effects also run without a sensor. When none is found, this happens automatically:
+All six effects also run without a sensor. When none is found, this happens automatically:
 
 | Effect | Without a sensor | Switch it on with a sensor |
 |---|---|---|
 | Tilt Fluid, Tilt Sand | Rocks by itself and turns over about once a minute | *Demo (no sensor)* |
-| Tilt Maze | The ball finds the way to the goal by itself | *Demo (plays by itself)* |
+| Tilt Maze, Tilt Holes | The ball finds the way to the goal by itself | *Demo (plays by itself)* |
 | Tilt Lava | The lamp stands upright | *Ignore tilt* |
 | Tilt Hourglass | The glass stands upright and, with *Turn by itself* on (the default), turns over when the sand has run through | - |
 
@@ -112,6 +112,31 @@ All the sand runs through the neck in the time that is set, whatever the frame r
 
 Colours: the palette colours the sand, as in Tilt Sand. *Glass* and *Wood* are the second and third colour slots (black = blue-grey glass, brown wood). With long times single grains fall seconds apart, so a thin stream is drawn between them.
 
+## Tilt Holes
+
+<img src="../../images/motionmatrix/holes.gif" width="256" alt="Tilt Holes, preview">
+
+New after release 16.1.0-mm1: build the firmware yourself to get it, until there is a newer release.
+
+The wooden labyrinth game. Tilt the panel to roll the steel ball along the line to the pulsing goal, past the holes. A ball that falls in comes back at the start of the same board. The goal brings the next level: a new board with more holes, which begins where the ball is. The way that the line shows never has a hole, so every board can be solved.
+
+Play it like the real one, **lying flat in the hands and tilted a little**. A panel that stands upright pulls the ball straight down all the time, and it falls into one hole after another.
+
+| Control | Does |
+|---|---|
+| Speed | Slow motion to double speed (middle = normal) |
+| Corridor width | Size of the cells, of the ball and of the holes, as in Tilt Maze. Moving it makes a new board when the number of cells changes; the level stays |
+| Tilt force | How fast the ball picks up speed. Set lower than in Tilt Maze, because it has to be stopped in time |
+| Bounce | How much it bounces off the walls |
+| Open space | How many walls are missing: 0 = a maze with holes in its side ways (on higher levels some walls go anyway, to make room for the holes), full = no walls at all, only holes. Used from the next board on |
+| Show the way | The line from the start to the goal. Off = harder |
+| Demo (plays by itself) | The ball finds the way alone. Also used automatically when no sensor is found |
+| New game | Works like a button: every click, on or off, starts again at level 1. A preset stores its position, so loading one can also start a new game |
+
+At 64×64 with the default sliders level 1 has 4 holes and every level adds 4, up to 50 on level 13; at 64×32 it is 2 more each time, up to 25. After that the boards keep changing, with the same number of holes. Level, holes and balls lost are on the Info page. The level is not saved: after a restart, or after another effect, the game begins at level 1.
+
+Colours: a wooden floor with grain, nearly white walls and black holes, so that all three stand apart also at a low brightness. The way is a dark line on the wood. *Goal* and *Hole* are the second and third colour slots (black = green goal, black hole). Walls and ball are always white. Choosing Tilt Holes sets the palette to **Default**, the wood; another palette colours the floor from corner to corner.
+
 ## Orientation
 
 **If the water falls in the wrong direction:** hold the panel upright, open **Info** in the WLED app and press *Panel is upright now* (it takes the segment's Reverse and Transpose settings into account). If it then runs uphill to the left and right, tick `mirror` in Config → Usermods → TiltFluid. The starting orientation follows the axes printed on the board, for a board plugged straight into the back of the panel.
@@ -120,7 +145,7 @@ The Info page also shows the sensor reading and the time one step of the simulat
 
 ## Good to know
 
-- **Presets store the effect by number.** In WLED 16.1.0 the numbers are 142 (Fluid), 169 (Sand), 170 (Maze), 171 (Lava) and 223 (Hourglass; it was 220 in 16.0.1, which is now Analog Clock, so save hourglass presets again after the update). They can change with another WLED version, and other firmware plays another effect for them.
+- **Presets store the effect by number.** In WLED 16.1.0 the numbers are 142 (Fluid), 169 (Sand), 170 (Maze), 171 (Lava), 223 (Hourglass; it was 220 in 16.0.1, which is now Analog Clock, so save hourglass presets again after the update) and 224 (Holes). They can change with another WLED version, and other firmware plays another effect for them.
 - **I2C.** If the saved config has I2C pins -1/-1, the usermod starts the bus itself on the pins of the board (SDA 47, SCL 48 on the Waveshare), so -1/-1 does not switch I2C off in this build. The bus runs at 400 kHz. For other wiring set the I2C pins in WLED, or build with `-D TILT_FLUID_SDA=... -D TILT_FLUID_SCL=...`.
 - **When no Tilt effect runs,** the sensor is still read twice a second for the Info page, which always shows its reading and the calibration button.
 - **Hourglass size.** It needs a segment from 7x14 to 255x255 pixels; outside that range only a plain colour is shown.
@@ -131,10 +156,10 @@ The Info page also shows the sensor reading and the time one step of the simulat
 | File | What it is |
 |---|---|
 | `tilt_fluid.cpp` | Sensor, effects, settings, Info page |
-| `fluid_core.h`, `sand_core.h`, `maze_core.h`, `lava_core.h`, `glass_core.h` | The simulations, without any WLED or Arduino code, so they also run on a PC |
+| `fluid_core.h`, `sand_core.h`, `maze_core.h`, `holes_core.h`, `lava_core.h`, `glass_core.h` | The simulations, without any WLED or Arduino code, so they also run on a PC. `holes_core.h` is built on `maze_core.h` |
 | `test/` | PC tests and the preview generators. Example: `cd test && g++ -O2 -std=c++17 -pthread level.cpp -o /tmp/level && /tmp/level` |
 | `THIRD_PARTY.md` | Origin of the code and licences |
 
 ## Tested
 
-At 64x64 (two chained 64x32 panels) with the default sliders on the Waveshare board: Fluid 38-42 fps, the other four 43 fps. The PC tests cover panel sizes from 2x2 to 255x255, extreme slider values, broken sensor input and memory errors (ASan, UBSan). Other boards and sensors have not been tried.
+At 64x64 (two chained 64x32 panels) with the default sliders on the Waveshare board: Fluid 38-42 fps, the other five 43 fps. The PC tests cover panel sizes from 2x2 to 255x255, extreme slider values, broken sensor input and memory errors (ASan, UBSan). Other boards and sensors have not been tried.

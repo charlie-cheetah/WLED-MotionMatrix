@@ -1,9 +1,10 @@
 #include "wled.h"
 
 /*
- * Five 2D effects that follow an accelerometer (QMI8658): Tilt Fluid, water made of particles,
+ * Six 2D effects that follow an accelerometer (QMI8658): Tilt Fluid, water made of particles,
  * Tilt Sand, coloured sand that piles up and slides, Tilt Maze, a ball in a maze,
- * Tilt Lava, a lava lamp, and Tilt Hourglass, a timer.
+ * Tilt Lava, a lava lamp, Tilt Hourglass, a timer, and Tilt Holes, a wooden board with holes
+ * that the ball can fall into.
  * Made for the Waveshare ESP32-S3-RGB-Matrix; see readme.md.
  */
 
@@ -17,6 +18,7 @@
 #include "fluid_core.h"
 #include "sand_core.h"
 #include "maze_core.h"
+#include "holes_core.h"
 #include "lava_core.h"
 #include "glass_core.h"
 
@@ -160,13 +162,15 @@ uint8_t *inkMem      = nullptr;
 size_t   gridSize = 0, inkSize = 0;
 
 // for the info page
-enum class Shown : uint8_t { Water, Sand, Maze, Lava, Glass };
+enum class Shown : uint8_t { Water, Sand, Maze, Lava, Glass, Holes };
 volatile Shown    shown          = Shown::Water;
-volatile uint16_t shownParticles = 0;        // mazes solved for the maze
+volatile uint16_t shownParticles = 0;        // mazes solved for the maze, the level for the holes
 volatile uint8_t  shownSteps     = 0;
 volatile float    shownStepMs    = 0.0f;
 volatile uint16_t shownSeconds   = 0;        // of the hourglass: set, and left
 volatile uint16_t shownLeft      = 0;
+volatile uint16_t shownHoles     = 0;        // of the board: holes on this level, and balls lost
+volatile uint16_t shownFalls     = 0;
 
 // What the Time slider of the hourglass can be set to
 const uint16_t GLASS_SECONDS[] = { 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 360, 420, 480, 600, 720, 900, 1200, 1500, 1800, 2700, 3600 };
@@ -243,12 +247,15 @@ uint32_t lavaColor(unsigned i) {
 // Blue to violet. Used by the walls of the maze while the palette is "Default".
 uint32_t mazeColor(unsigned i) { return RGBW32(20 + (i * 90 >> 8), 60 - (i * 60 >> 8), 200, 0); }
 
+// Darker and lighter streaks of wood. Used by the board with holes while the palette is "Default".
+uint32_t woodColor(unsigned i) { return color_blend(RGBW32(125, 62, 16, 0), RGBW32(170, 95, 32, 0), i); }
+
 // Never so dark that the ball hits something unseen: many palettes contain black
-uint32_t wallColor(uint32_t c, unsigned i) {
+uint32_t wallColor(uint32_t c, uint32_t instead, unsigned least = 90) {
   const unsigned m = max(R(c), max(G(c), B(c)));
-  if (m >= 90) return c;
-  if (m < 8)   return color_fade(mazeColor(i), 128);
-  return RGBW32(R(c) * 90 / m, G(c) * 90 / m, B(c) * 90 / m, 0);
+  if (m >= least) return c;
+  if (m < 8)      return instead;
+  return RGBW32(R(c) * least / m, G(c) * least / m, B(c) * least / m, 0);
 }
 
 // Night blue, sea green, sand, ochre, brick, wine. Used by the sand while the palette is "Default".
@@ -415,17 +422,18 @@ static const char _data_FX_MODE_TILT_SAND[] PROGMEM =
   "Tilt Sand@!,Fill,Tilt force,Grip,Layers,Sort after shake,Demo (no sensor),Pour again;;!;2;sx=128,ix=138,c1=128,c2=128,c3=8,o1=1";   // no pal: a palette chosen before stays
 
 
-// Sliders: Speed, Corridor width, Tilt force, Bounce, Loops. Checkboxes: Trail, Demo, New maze.
-static void mode_tilt_maze(void) {
+// What Tilt Maze and Tilt Holes have in common: the state, the controls and one step of the game.
+// Returns false if there is nothing to draw
+static bool playMaze(tiltmaze::Maze &maze) {
   const unsigned w = SEG_W, h = SEG_H;
   const size_t need = strip.isMatrix && SEGMENT.is2D() ? tiltmaze::Maze::stateSize(w, h) : 0;
-  if (need == 0) { SEGMENT.fill(SEGCOLOR(0)); return; }   // no matrix, or one too small for a maze
+  if (need == 0) { SEGMENT.fill(SEGCOLOR(0)); return false; }   // no matrix, or one too small for a maze
   lastUse  = millis();
   everUsed = true;
   if (!SEGENV.allocateData(need)) {
     errorFlag = ERR_NORAM;
     SEGMENT.fill(SEGCOLOR(0));
-    return;
+    return false;
   }
 
   const unsigned long t0 = micros();
@@ -434,31 +442,48 @@ static void mode_tilt_maze(void) {
   p.force  = 0.15f + 0.85f * SEGMENT.custom1 / 128.0f;
   p.bounce = 0.85f * SEGMENT.custom2 / 255.0f;
   p.loops  = SEGMENT.custom3 / 31.0f;
-  tiltmaze::Maze maze;
   const bool fresh = maze.attach(SEGENV.data, w, h, tiltmaze::MIN_CORRIDOR + SEGMENT.intensity * 7 / 256, p.loops, hw_random());
   tiltmaze::Maze::Header &hd = *maze.hd;
   if (fresh) hd.lastMs = now - FRAMETIME;
-  // "New maze" works like a button: every change of the checkbox gives another one
+  // "New maze" and "New game" work like a button: every change of the checkbox gives another one
   else if (hd.again != SEGMENT.check3) maze.again(p.loops);
   hd.again = SEGMENT.check3;
 
   // without a sensor the ball finds the way by itself
-  if (SEGMENT.check2 || sensor.state != Qmi8658::State::Running) maze.autopilot(p.gx, p.gy);
+  if (SEGMENT.check2 || sensor.state != Qmi8658::State::Running) maze.autopilot(p.gx, p.gy, p.force);
   else gravityFor(SEGMENT, false, now, p.gx, p.gy);
   p.dt = frameTime(now, hd.lastMs, SEGMENT.speed);
   maze.step(p);
   const float ms = (micros() - t0) * 0.001f;
   hd.stepMs = fresh ? ms : hd.stepMs + (ms - hd.stepMs) * 0.05f;
+  shownStepMs = hd.stepMs;
+  return true;
+}
+
+// The goal pulses, green if no colour is set
+static uint32_t goalColor() {
+  return color_fade(SEGCOLOR(1) ? SEGCOLOR(1) : RGBW32(0, 255, 60, 0), 153 + int(102.0f * sin_approx((millis() % 1257) * 0.005f)));
+}
+
+// A rainbow for the winner (color_wheel() would follow the palette), a white ring brings the next maze
+static uint32_t ringColor(const tiltmaze::Maze &maze, unsigned x, unsigned y) {
+  return maze.hd->phase == tiltmaze::WON ? (hsv2rgb(CHSV32(uint8_t((x + y) * 6 + millis() / 4), 255, 255)).color32 & 0x00FFFFFF) : uint32_t(WHITE);
+}
+
+// Sliders: Speed, Corridor width, Tilt force, Bounce, Loops. Checkboxes: Trail, Demo, New maze.
+static void mode_tilt_maze(void) {
+  tiltmaze::Maze maze;
+  if (!playMaze(maze)) return;
+  const unsigned w = SEG_W, h = SEG_H;
   shown          = Shown::Maze;
-  shownParticles = hd.solved;
-  shownStepMs    = hd.stepMs;
+  shownParticles = maze.hd->solved;
 
   // the walls run through the palette from corner to corner, a little darker than the ball
   uint32_t lut[256];
-  for (unsigned i = 0; i < 256; i++) lut[i] = SEGMENT.palette == 0 ? mazeColor(i) : wallColor(color_fade(ColorFromPalette(SEGPALETTE, i, 255, LINEARBLEND_NOWRAP), 170), i);
+  for (unsigned i = 0; i < 256; i++) lut[i] = SEGMENT.palette == 0 ? mazeColor(i) : wallColor(color_fade(ColorFromPalette(SEGPALETTE, i, 255, LINEARBLEND_NOWRAP), 170), color_fade(mazeColor(i), 128));
   const uint32_t ball  = SEGCOLOR(0) ? SEGCOLOR(0) : uint32_t(WHITE);
   const uint32_t trail = color_fade(ball, 64);
-  const uint32_t goal  = color_fade(SEGCOLOR(1) ? SEGCOLOR(1) : RGBW32(0, 255, 60, 0), 153 + int(102.0f * sin_approx((now % 1257) * 0.005f)));
+  const uint32_t goal  = goalColor();
   for (unsigned y = 0; y < h; y++)
     for (unsigned x = 0; x < w; x++) {
       uint32_t c = BLACK;
@@ -471,13 +496,51 @@ static void mode_tilt_maze(void) {
         else if (walls && SEGMENT.check1 && maze.trailAt(x, y)) c = trail;
         if (const uint8_t cover = maze.ballAt(x, y)) c = color_blend(c, ball, cover);
       }
-      // a rainbow for the winner (color_wheel() would follow the palette), a white ring brings the next maze
-      if (ring) c = color_blend(c, hd.phase == tiltmaze::WON ? (hsv2rgb(CHSV32(uint8_t((x + y) * 6 + now / 4), 255, 255)).color32 & 0x00FFFFFF) : uint32_t(WHITE), ring);
+      if (ring) c = color_blend(c, ringColor(maze, x, y), ring);
       SEGMENT.setPixelColorXY(int(x), int(y), c);
     }
 }
 static const char _data_FX_MODE_TILT_MAZE[] PROGMEM =
   "Tilt Maze@!,Corridor width,Tilt force,Bounce,Loops,Trail,Demo (plays by itself),New maze;Ball,Goal;!;2;sx=128,ix=55,c1=128,c2=90,c3=6,o1=1";
+
+
+// Sliders: Speed, Corridor width, Tilt force, Bounce, Open space. Checkboxes: Show the way, Demo, New game.
+static void mode_tilt_holes(void) {
+  tiltmaze::Board board;
+  if (!playMaze(board)) return;
+  const unsigned w = SEG_W, h = SEG_H;
+  shown          = Shown::Holes;
+  shownParticles = board.level();
+  shownHoles     = board.holes();
+  shownFalls     = board.hd->falls;
+
+  // a wooden board with black holes and nearly white walls. The floor lies between them: dark enough for the
+  // walls, bright enough for the holes, also when the panel is dimmed
+  const bool wooden = SEGMENT.palette == 0;
+  uint32_t lut[256];
+  for (unsigned i = 0; i < 256; i++) lut[i] = wooden ? woodColor(i) : color_fade(wallColor(ColorFromPalette(SEGPALETTE, i, 255, LINEARBLEND_NOWRAP), woodColor(i), 255), 150);
+  const uint32_t goal = goalColor(), hole = SEGCOLOR(2);
+  for (unsigned y = 0; y < h; y++)
+    for (unsigned x = 0; x < w; x++) {
+      uint32_t c = lut[wooden ? board.grainAt(x, y) : (x + y) * 255 / (w + h - 2)];
+      bool there;   // is this part of the board there, or has the ring wiped it away?
+      const uint8_t ring = board.ringAt(x, y, there);
+      if (there && board.isWall(x, y)) c = RGBW32(255, 240, 200, 0);
+      else {
+        if (there) {
+          if (board.goalAt(x, y))                         c = goal;
+          else if (SEGMENT.check1 && board.lineAt(x, y))  c = color_fade(c, 110);   // drawn on the wood, not to be taken for a wall
+          if (const uint8_t cover = board.holeAt(x, y))   c = color_blend(c, hole, cover);
+        }
+        // a steel ball, with a shadow to stand out from the walls
+        if (const uint8_t cover = board.ballAt(x, y, 1.0f)) c = color_blend(color_blend(c, BLACK, cover), WHITE, board.ballAt(x, y));
+      }
+      if (ring) c = color_blend(c, ringColor(board, x, y), ring);
+      SEGMENT.setPixelColorXY(int(x), int(y), c);
+    }
+}
+static const char _data_FX_MODE_TILT_HOLES[] PROGMEM =
+  "Tilt Holes@!,Corridor width,Tilt force,Bounce,Open space,Show the way,Demo (plays by itself),New game;,Goal,Hole;!;2;sx=128,ix=110,c1=70,c2=90,c3=18,o1=1,pal=0";
 
 
 // Sliders: Speed, Blobs, Size, Softness, Glow. Checkboxes: Color by heat, Ignore tilt.
@@ -642,7 +705,7 @@ class TiltFluidUsermod : public Usermod {
     static const char _rotation[];
     static const char _mirror[];
 
-    uint8_t _effectId = 255, _sandId = 255, _mazeId = 255, _lavaId = 255, _glassId = 255;
+    uint8_t _effectId = 255, _sandId = 255, _mazeId = 255, _lavaId = 255, _glassId = 255, _holesId = 255;
 
     // calibration: requested from the web task, done in loop()
     enum class Calibration : uint8_t { None, Done, NotUpright, NoSensor };
@@ -674,7 +737,7 @@ class TiltFluidUsermod : public Usermod {
     const Segment &effectSegment() const {
       for (unsigned i = 0; i < strip.getSegmentsNum(); i++) {
         const Segment &seg = strip.getSegment(i);
-        if (seg.isActive() && (seg.mode == _effectId || seg.mode == _sandId || seg.mode == _mazeId || seg.mode == _lavaId || seg.mode == _glassId)) return seg;
+        if (seg.isActive() && (seg.mode == _effectId || seg.mode == _sandId || seg.mode == _mazeId || seg.mode == _lavaId || seg.mode == _glassId || seg.mode == _holesId)) return seg;
       }
       return strip.getMainSegment();
     }
@@ -719,6 +782,7 @@ class TiltFluidUsermod : public Usermod {
       _mazeId   = strip.addEffect(255, &mode_tilt_maze, _data_FX_MODE_TILT_MAZE);
       _lavaId   = strip.addEffect(255, &mode_tilt_lava, _data_FX_MODE_TILT_LAVA);
       _glassId  = strip.addEffect(255, &mode_tilt_hourglass, _data_FX_MODE_TILT_HOURGLASS);
+      _holesId  = strip.addEffect(255, &mode_tilt_holes, _data_FX_MODE_TILT_HOLES);
       if (startBus()) sensor.begin();
     }
 
@@ -780,6 +844,7 @@ class TiltFluidUsermod : public Usermod {
           case Shown::Maze:  snprintf_P(text, sizeof(text), PSTR("%u mazes solved, %.1f"), shownParticles, shownStepMs); break;
           case Shown::Lava:  snprintf_P(text, sizeof(text), PSTR("%u blobs, %.1f"), shownParticles, shownStepMs); break;
           case Shown::Glass: snprintf_P(text, sizeof(text), PSTR("%u:%02u of %u:%02u left, %u grains, %.1f"), shownLeft / 60, shownLeft % 60, shownSeconds / 60, shownSeconds % 60, shownParticles, shownStepMs); break;
+          case Shown::Holes: snprintf_P(text, sizeof(text), PSTR("level %u, %u holes, %u balls lost, %.1f"), shownParticles, shownHoles, shownFalls, shownStepMs); break;
         }
         row = user.createNestedArray(F("Tilt Fluid load"));
         row.add(text);

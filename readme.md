@@ -1,6 +1,6 @@
 # WLED-MotionMatrix
 
-**Tilt it, shake it, turn it over.** [WLED](https://github.com/wled/WLED) for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix), with five effects that follow the motion sensor on the board.
+**Tilt it, shake it, turn it over.** [WLED](https://github.com/wled/WLED) for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix), with six effects that follow the motion sensor on the board.
 
 <table><tr>
 <td align="center" valign="top" width="33%"><img src="images/motionmatrix/fluid.gif" width="160" alt="Tilt Fluid"><br><b>Tilt Fluid</b><br>Water that pours, splashes and foams</td>
@@ -9,11 +9,12 @@
 </tr><tr>
 <td align="center" valign="top" width="33%"><img src="images/motionmatrix/lava.gif" width="160" alt="Tilt Lava"><br><b>Tilt Lava</b><br>The heater is always on the side that is down</td>
 <td align="center" valign="top" width="33%"><img src="images/motionmatrix/hourglass.gif" width="160" alt="Tilt Hourglass"><br><b>Tilt Hourglass</b><br>A timer from 10 seconds to 1 hour</td>
+<td align="center" valign="top" width="33%"><img src="images/motionmatrix/holes.gif" width="160" alt="Tilt Holes"><br><b>Tilt Holes</b><br>The wooden labyrinth game: mind the holes</td>
 </tr></table>
 
 The pictures are rendered on a PC with the same code that runs on the panel.
 
-**No accelerometer? The effects work without one too.** In demo mode the water and the sand rock by themselves, and the ball finds its own way through the maze. The lava lamp and the hourglass run upright, and the hourglass turns itself over. This happens automatically when no sensor is found. With a sensor you can switch it on in the effect settings: *Demo* in Fluid, Sand and Maze, *Ignore tilt* in Lava.
+**No accelerometer? The effects work without one too.** In demo mode the water and the sand rock by themselves, and the ball finds its own way through the maze and past the holes. The lava lamp and the hourglass run upright, and the hourglass turns itself over. This happens automatically when no sensor is found. With a sensor you can switch it on in the effect settings: *Demo* in Fluid, Sand, Maze and Holes, *Ignore tilt* in Lava.
 
 <!-- VIDEO: when the film is ready, put it here, for example:
 [![Watch the video](https://img.youtube.com/vi/VIDEO_ID/maxresdefault.jpg)](https://youtu.be/VIDEO_ID)
@@ -25,7 +26,7 @@ The pictures are rendered on a PC with the same code that runs on the panel.
 
 Everything WLED 16.1.0 does still works. This fork adds:
 
-- the usermod [`usermods/tilt_fluid`](usermods/tilt_fluid) with the five effects and its own driver for the QMI8658 sensor,
+- the usermod [`usermods/tilt_fluid`](usermods/tilt_fluid) with the six effects and its own driver for the QMI8658 sensor,
 - the build environment `waveshare_motionmatrix` in `platformio.ini`.
 
 The WLED core is unchanged. WLED's own readme is kept in [readme_wled.md](readme_wled.md).
@@ -36,7 +37,7 @@ The WLED core is unchanged. WLED's own readme is kept in [readme_wled.md](readme
 - One or more HUB75 panels. Tested: one 64×32 panel, and two of them chained to 64×64
 - A 5 V supply that is strong enough for the panels. A weak one can show up as wrong colours
 
-At 64×64 the water runs at about 40 frames per second and the other four at 43, measured on one board with the default sliders.
+At 64×64 the water runs at about 40 frames per second and the other five at 43, measured on one board with the default sliders.
 
 ## Install
 
@@ -44,6 +45,8 @@ At 64×64 the water runs at about 40 frames per second and the other four at 43,
 2. Download the `.bin` from the [latest release](https://github.com/charlie-cheetah/WLED-MotionMatrix/releases/latest).
 3. In WLED open *Config → Security & Updates → Manual OTA Update* and choose that file. Settings and presets stay. WLED accepts the file only from a device in the same subnet unless you change that option, and since 16.1.0 the settings page lets you switch it off only from that subnet.
 4. Choose one of the **Tilt** effects.
+
+**Tilt Holes is newer than release 16.1.0-mm1.** Until the next release, [build the firmware yourself](#build-it-yourself) to get it.
 
 If "down" is on the wrong side, hold the panel upright, open **Info** and press **Panel is upright now**.
 

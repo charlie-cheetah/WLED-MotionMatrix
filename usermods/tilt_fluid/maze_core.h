@@ -9,6 +9,8 @@
  * position in fractions of a pixel. When it reaches the goal, a ring wipes the walls away and
  * the next maze grows around the ball, with the goal in the cell that is farthest to reach.
  *
+ * The board with holes (holes_core.h) is built on this maze and overrides the virtual functions.
+ *
  * y grows DOWN, like the screen. The state survives between frames and holds no pointers,
  * because WLED copies effect data with memcpy.
  */
@@ -33,7 +35,7 @@ struct Params {
   float loops;    // share of the dead ends that get a second way out, used for the next maze
 };
 
-enum Phase : uint8_t { PLAY, WON, GROW };
+enum Phase : uint8_t { PLAY, WON, GROW, FALL };   // FALL: only on the board with holes
 
 // The four ways out of a cell: right, down, left, up. Outside the class, C++11 needs no definition there
 constexpr int8_t DX[4] = { 1, 0, -1, 0 }, DY[4] = { 0, 1, 0, -1 };
@@ -53,6 +55,7 @@ class Maze {
       uint16_t start, goal; // cells
       uint8_t  corridor;    // as asked for
       uint8_t  phase;
+      uint16_t falls;       // balls lost, only on the board with holes
     };
 
     // Number of cells; false if the panel is too small for a maze
@@ -85,41 +88,39 @@ class Maze {
       hd    = reinterpret_cast<Header *>(state);
       queue = reinterpret_cast<uint16_t *>(state + sizeof(Header));
       cell  = reinterpret_cast<uint8_t *>(queue + nx * ny);
-      const bool fresh = hd->magic != MAGIC || hd->w != w || hd->h != h || hd->nx != nx || hd->ny != ny;
+      const bool fresh = hd->magic != magic || hd->w != w || hd->h != h || hd->nx != nx || hd->ny != ny;
       if (fresh) {
-        const bool known = hd->magic == MAGIC;
+        const bool known = hd->magic == magic;
         const uint32_t solved = known ? hd->solved : 0;
+        const uint16_t falls  = known ? hd->falls : 0;
         memset(hd, 0, sizeof(Header));
-        hd->magic = MAGIC;
+        hd->magic = magic;
         hd->w = w; hd->h = h; hd->nx = nx; hd->ny = ny;
         hd->rng = seed | 1;
         hd->solved = solved;
+        hd->falls = falls;
       }
       hd->corridor = corridor;
       const float cw = float(w - 1) / nx, ch = float(h - 1) / ny;
       pitch  = cw < ch ? cw : ch;
       narrow = (w - 1) / nx < (h - 1) / ny ? (w - 1) / nx - 1 : (h - 1) / ny - 1;
-      radius = narrow * 0.42f;
+      radius = narrow * plump;
       if (radius < 0.42f) radius = 0.42f;
       if (fresh) build(0, loops);
       return fresh;
     }
 
     // Another maze, with the ball where it is
-    void again(float loops) { build(cellAt(hd->x, hd->y), loops); }
+    virtual void again(float loops) { build(cellAt(hd->x, hd->y), loops); }
 
-    void step(const Params &p) {
-      float dt = p.dt;
-      if (!(dt > 0.0005f)) dt = 0.0005f;
-      if (dt > 0.08f)      dt = 0.08f;
+    virtual void step(const Params &p) {
+      const float dt = frame(p.dt);
       hd->clock += dt;
       const float reach = sqrtf(float(hd->w) * hd->w + float(hd->h) * hd->h);
       if (hd->phase != PLAY) {
         // the ball settles in the middle of its cell while the walls change
-        const float k = dt * 8.0f < 1.0f ? dt * 8.0f : 1.0f;
         const int c = cellAt(hd->x, hd->y);
-        hd->x += (middleX(c % hd->nx) - hd->x) * k;
-        hd->y += (middleY(c / hd->nx) - hd->y) * k;
+        settle(c, dt * 8.0f);
         hd->u = hd->v = 0.0f;
         if (hd->phase == WON && ring() > reach + 4.0f) build(c, p.loops);
         else if (hd->phase == GROW && ring() > reach)  { hd->phase = PLAY; hd->clock = 0.0f; }
@@ -149,6 +150,7 @@ class Maze {
         collide(p.bounce, grav);
         const int c = cellAt(hd->x, hd->y);
         cell[c] |= TRAIL;
+        if (trap(c)) break;
         const float dx = hd->x - middleX(hd->goal % hd->nx), dy = hd->y - middleY(hd->goal / hd->nx);
         if (c == hd->goal && dx * dx + dy * dy < reached * reached) {
           hd->phase = WON;
@@ -160,7 +162,8 @@ class Maze {
     }
 
     // The tilt that a player who knows the way would use, in g
-    void autopilot(float &gx, float &gy) const {
+    void autopilot(float &gx, float &gy, float force = 1.0f) const {
+      const float pace = careful && force < 1.0f ? force : 1.0f;
       const int c = cellAt(hd->x, hd->y), cx = c % hd->nx, cy = c / hd->nx;
       float tx = middleX(cx), ty = middleY(cy);
       if (c != hd->goal) {
@@ -170,7 +173,7 @@ class Maze {
         if (fabsf(off) < slack) { tx = middleX(cx + DX[d]); ty = middleY(cy + DY[d]); }
       }
       const float ex = tx - hd->x, ey = ty - hd->y, e = sqrtf(ex * ex + ey * ey);
-      const float fast = 5.0f * pitch, want = e < 0.01f ? 0.0f : (e * 5.0f < fast ? e * 5.0f : fast) / e;
+      const float fast = 5.0f * pitch, want = e < 0.01f ? 0.0f : pace * (e * 5.0f < fast ? e * 5.0f : fast) / e;
       gx = (ex * want - hd->u) / pitch * 0.2f;
       gy = (ey * want - hd->v) / pitch * 0.2f;
       const float g = sqrtf(gx * gx + gy * gy);
@@ -185,7 +188,8 @@ class Maze {
       if (x <= 0 || y <= 0 || x >= hd->w - 1 || y >= hd->h - 1) return true;
       const int cx = column(x), cy = row(y);
       const bool onX = lineX(cx) == x, onY = lineY(cy) == y;
-      if (onX && onY) return true;
+      if (onX && onY) return posts || !(cell[(cy - 1) * hd->nx + cx - 1] & RIGHT) || !(cell[cy * hd->nx + cx - 1] & RIGHT)
+                                   || !(cell[(cy - 1) * hd->nx + cx - 1] & DOWN)  || !(cell[(cy - 1) * hd->nx + cx] & DOWN);
       if (onX) return !(cell[cy * hd->nx + cx - 1] & RIGHT);
       if (onY) return !(cell[(cy - 1) * hd->nx + cx] & DOWN);
       return false;
@@ -206,18 +210,13 @@ class Maze {
     }
 
     // How much of a pixel the ball covers, 0..255
-    uint8_t ballAt(int x, int y) const {
-      const float dx = x + 0.5f - hd->x, dy = y + 0.5f - hd->y, far = radius + 0.5f;
-      if (dx > far || dx < -far || dy > far || dy < -far) return 0;
-      const float c = far - sqrtf(dx * dx + dy * dy);
-      return c <= 0.0f ? 0 : c >= 1.0f ? 255 : uint8_t(c * 255.0f);
-    }
+    uint8_t ballAt(int x, int y) const { return discAt(x, y, hd->x, hd->y, radius); }
 
     // The ring that wipes the old walls away and brings the new ones: strength 0..255 at a pixel,
     // and whether the walls of the maze are there
     uint8_t ringAt(int x, int y, bool &walls) const {
       walls = true;
-      if (hd->phase == PLAY) return 0;
+      if (hd->phase == PLAY || hd->phase == FALL) return 0;
       const float dx = x + 0.5f - hd->x, dy = y + 0.5f - hd->y;
       const float d = sqrtf(dx * dx + dy * dy) - ring();   // below 0 = the ring has passed
       walls = (d < 0.0f) == (hd->phase == GROW);
@@ -243,13 +242,41 @@ class Maze {
     }
     int next(int c, int d) const { return c + DX[d] + DY[d] * hd->nx; }
 
-  private:
-    enum : uint8_t { RIGHT = 1, DOWN = 2, SEEN = 4, TRAIL = 8, WAY = 4 };   // WAY = shift of the two bits that lead to the goal
+  protected:
+    // WAY = shift of the two bits that lead to the goal. HOLE and ROUTE: only on the board with holes
+    enum : uint8_t { RIGHT = 1, DOWN = 2, SEEN = 4, TRAIL = 8, WAY = 4, HOLE = 64, ROUTE = 128 };
+
+    // What the board with holes sets otherwise
+    uint32_t magic = MAGIC;
+    float    plump = 0.42f;   // radius of the ball, in corridors
+    bool     careful = false; // does Demo roll slower when the tilt is weak, so that it can stop in time?
+    bool     vary = false;    // is it left to chance which of several equally short ways is taken?
+    bool     posts = true;    // is there a pixel of wall where four cells meet, also with no wall next to it?
 
     uint8_t  *cell;
     uint16_t *queue;
     float pitch = 4.0f, radius = 1.0f;
     int   narrow = 3;    // the narrowest corridor, pixels
+
+    // Called for every bit of the way, with the cell of the ball: true if the ball is lost there
+    virtual bool trap(int) { return false; }
+
+    static float frame(float dt) { return dt > 0.0005f ? dt < 0.08f ? dt : 0.08f : 0.0005f; }
+
+    // Brings the ball closer to the middle of a cell, k = 1: all the way
+    void settle(int c, float k) {
+      if (k > 1.0f) k = 1.0f;
+      hd->x += (middleX(c % hd->nx) - hd->x) * k;
+      hd->y += (middleY(c / hd->nx) - hd->y) * k;
+    }
+
+    // How much of a pixel a disc covers, 0..255
+    static uint8_t discAt(int x, int y, float mx, float my, float r) {
+      const float dx = x + 0.5f - mx, dy = y + 0.5f - my, far = r + 0.5f;
+      if (dx > far || dx < -far || dy > far || dy < -far) return 0;
+      const float c = far - sqrtf(dx * dx + dy * dy);
+      return c <= 0.0f ? 0 : c >= 1.0f ? 255 : uint8_t(c * 255.0f);
+    }
 
     uint32_t bits() {
       uint32_t r = hd->rng;
@@ -286,7 +313,23 @@ class Maze {
       else cell[c - hd->nx] |= DOWN;
     }
 
-    void build(int start, float loops) {
+    virtual void build(int start, float loops) {
+      dig(start);
+      // a second way out of some dead ends
+      for (int c = 0; c < hd->nx * hd->ny; c++) {
+        int shut[4], k = 0, ways = 0;
+        for (int d = 0; d < 4; d++) {
+          if (!inside(c, d)) continue;
+          if (isOpen(c, d)) ways++; else shut[k++] = d;
+        }
+        if (ways == 1 && k > 0 && dice(1000) < loops * 1000.0f) open(c, shut[dice(k)]);
+      }
+      aim(start);
+      begin();
+    }
+
+    // A maze with exactly one way between any two cells
+    void dig(int start) {
       const int n = hd->nx * hd->ny;
       memset(cell, 0, n);
       // dig until stuck, then go back to the last cell that has a way on: long winding corridors
@@ -303,40 +346,43 @@ class Maze {
         cell[to] |= SEEN;
         queue[top++] = to;
       }
-      // a second way out of some dead ends
-      for (int c = 0; c < n; c++) {
-        int shut[4], k = 0, ways = 0;
-        for (int d = 0; d < 4; d++) {
-          if (!inside(c, d)) continue;
-          if (isOpen(c, d)) ways++; else shut[k++] = d;
-        }
-        if (ways == 1 && k > 0 && dice(1000) < loops * 1000.0f) open(c, shut[dice(k)]);
-      }
+    }
+
+    void aim(int start) {
       hd->start = start;
       hd->goal  = flood(start);   // the farthest cell
       flood(hd->goal);            // leaves in every cell the way to the goal
-      hd->x = middleX(start % hd->nx);
-      hd->y = middleY(start / hd->nx);
+    }
+
+    void toStart() {
+      hd->x = middleX(hd->start % hd->nx);
+      hd->y = middleY(hd->start / hd->nx);
       hd->u = hd->v = 0.0f;
-      cell[start] |= TRAIL;
+    }
+
+    void begin() {
+      toStart();
+      cell[hd->start] |= TRAIL;
       hd->phase = GROW;
       hd->clock = 0.0f;
     }
 
-    // Visits all cells by distance and notes in each the way back. Returns the last one
+    // Visits all cells by distance and notes in each the way back. Returns the last one.
+    // Holes are not entered; they, and cells that only a hole leads to, keep the way they had.
     int flood(int from) {
       const int n = hd->nx * hd->ny;
-      for (int c = 0; c < n; c++) cell[c] &= RIGHT | DOWN;
+      for (int c = 0; c < n; c++) cell[c] &= ~(SEEN | TRAIL);
       int head = 0, tail = 0;
       queue[tail++] = from;
       cell[from] |= SEEN;
       while (head < tail) {
-        const int c = queue[head++];
-        for (int d = 0; d < 4; d++) {
+        const int c = queue[head++], turn = vary ? dice(4) : 0;
+        for (int i = 0; i < 4; i++) {
+          const int d = (i + turn) & 3;
           if (!isOpen(c, d)) continue;
           const int to = next(c, d);
-          if (cell[to] & SEEN) continue;
-          cell[to] |= SEEN | (((d + 2) & 3) << WAY);
+          if (cell[to] & (SEEN | HOLE)) continue;
+          cell[to] = (cell[to] & ~(3 << WAY)) | SEEN | (((d + 2) & 3) << WAY);
           queue[tail++] = to;
         }
       }
