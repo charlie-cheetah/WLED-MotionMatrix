@@ -23,7 +23,7 @@ The pictures are rendered on a PC with the same code that runs on the panel.
 
 ## What is different from WLED
 
-Everything WLED 16.0.1 does still works. This fork adds:
+Everything WLED 16.1.0 does still works. This fork adds:
 
 - the usermod [`usermods/tilt_fluid`](usermods/tilt_fluid) with the five effects and its own driver for the QMI8658 sensor,
 - the build environment `waveshare_motionmatrix` in `platformio.ini`.
@@ -40,7 +40,7 @@ At 64×64 the water runs at about 40 frames per second and the other four at 43,
 
 ## Install
 
-1. Put the official WLED 16.0.1 for this board (`ESP32-S3_Waveshare_HUB75`) on it and set up Wi-Fi and the panel.
+1. Put the official WLED 16.1.0 for this board (`ESP32-S3_Waveshare_HUB75`) on it and set up Wi-Fi and the panel.
 2. Download the `.bin` from the [latest release](https://github.com/charlie-cheetah/WLED-MotionMatrix/releases/latest).
 3. In WLED open *Config → Security & Updates → Manual OTA Update* and choose that file. Settings and presets stay. WLED accepts the file only from a device in the same subnet unless you change that option.
 4. Choose one of the **Tilt** effects.

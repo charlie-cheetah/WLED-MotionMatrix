@@ -120,7 +120,7 @@ The Info page also shows the sensor reading and the time one step of the simulat
 
 ## Good to know
 
-- **Presets store the effect by number.** In WLED 16.0.1 the numbers are 142 (Fluid), 169 (Sand), 170 (Maze), 171 (Lava) and 220 (Hourglass). They can change with another WLED version, and other firmware plays another effect for them.
+- **Presets store the effect by number.** In WLED 16.1.0 the numbers are 142 (Fluid), 169 (Sand), 170 (Maze), 171 (Lava) and 223 (Hourglass; it was 220 in 16.0.1, which is now Analog Clock, so save hourglass presets again after the update). They can change with another WLED version, and other firmware plays another effect for them.
 - **I2C.** If the saved config has I2C pins -1/-1, the usermod starts the bus itself on the pins of the board (SDA 47, SCL 48 on the Waveshare), so -1/-1 does not switch I2C off in this build. The bus runs at 400 kHz. For other wiring set the I2C pins in WLED, or build with `-D TILT_FLUID_SDA=... -D TILT_FLUID_SCL=...`.
 - **When no Tilt effect runs,** the sensor is still read twice a second for the Info page, which always shows its reading and the calibration button.
 - **Hourglass size.** It needs a segment from 7x14 to 255x255 pixels; outside that range only a plain colour is shown.
