@@ -30,7 +30,7 @@ section{padding:56px 0;border-top:1px solid var(--line)}
 .links a:first-child{background:var(--accent);border-color:var(--accent);color:#04202c;font-weight:600}
 .links a:hover{border-color:var(--accent)}
 video{display:block;width:100%;aspect-ratio:1;background:var(--panel);border:1px solid var(--line);border-radius:4px}
-.fx{display:grid;grid-template-columns:repeat(2,1fr);gap:44px 36px}
+.fx{margin-top:30px;display:grid;grid-template-columns:repeat(2,1fr);gap:44px 36px}
 .fx p{color:var(--dim);margin:0}
 .fx article{display:grid;grid-template-columns:190px 1fr;gap:20px;align-items:start}
 .note{color:var(--dim);font-size:.95rem}
@@ -67,6 +67,7 @@ footer{border-top:1px solid var(--line);padding-top:26px;padding-bottom:56px;col
 <section>
   <h2>Five effects</h2>
   <p class="note">Rendered on a PC with the same code that runs on the panel. <button id="pause" type="button">Pause all</button></p>
+  <p><strong>No accelerometer? The effects work without one too.</strong> In demo mode the water and the sand rock by themselves, and the ball finds its own way through the maze. The lava lamp and the hourglass run upright, and the hourglass turns itself over. This starts automatically when no sensor is found.</p>
   <div class="fx">
     <article><video src="media/fluid.mp4" poster="media/fluid.png" autoplay muted loop playsinline aria-label="Tilt Fluid preview"></video><div><h3>Tilt Fluid</h3><p>Water that pours, splashes and foams. Make it thick as honey, or add more until the panel is half full.</p></div></article>
     <article><video src="media/sand.mp4" poster="media/sand.png" autoplay muted loop playsinline aria-label="Tilt Sand preview"></video><div><h3>Tilt Sand</h3><p>One grain is one pixel. Coloured layers pile up, hold on a gentle slope, then come down as an avalanche.</p></div></article>
