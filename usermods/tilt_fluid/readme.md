@@ -4,6 +4,17 @@ Five 2D effects that follow an accelerometer: **Tilt Fluid** (water), **Tilt San
 
 The pictures are rendered on a PC with the same code that runs on the panel.
 
+## Demo mode: without an accelerometer
+
+All five effects also run without a sensor. When none is found, this happens automatically:
+
+| Effect | Without a sensor | Switch it on with a sensor |
+|---|---|---|
+| Tilt Fluid, Tilt Sand | Rocks by itself and turns over about once a minute | *Demo (no sensor)* |
+| Tilt Maze | The ball finds the way to the goal by itself | *Demo (plays by itself)* |
+| Tilt Lava | The lamp stands upright | *Ignore tilt* |
+| Tilt Hourglass | The glass stands upright and, with *Turn by itself* on (the default), turns over when the sand has run through | - |
+
 ## Tilt Fluid
 
 <img src="../../images/motionmatrix/fluid.gif" width="256" alt="Tilt Fluid, preview">
@@ -111,7 +122,6 @@ The Info page also shows the sensor reading and the time one step of the simulat
 
 - **Presets store the effect by number.** In WLED 16.0.1 the numbers are 142 (Fluid), 169 (Sand), 170 (Maze), 171 (Lava) and 220 (Hourglass). They can change with another WLED version, and other firmware plays another effect for them.
 - **I2C.** If the saved config has I2C pins -1/-1, the usermod starts the bus itself on the pins of the board (SDA 47, SCL 48 on the Waveshare). For other wiring set the I2C pins in WLED, or build with `-D TILT_FLUID_SDA=... -D TILT_FLUID_SCL=...`.
-- **No sensor?** Fluid and Sand then rock by themselves, the maze solves itself, and the lava lamp and hourglass stand upright.
 - Changing the palette from Default to another one with a transition time above 0 shows WLED's party colours for a moment.
 
 ## Files

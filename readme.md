@@ -13,6 +13,8 @@
 
 The pictures are rendered on a PC with the same code that runs on the panel.
 
+**No accelerometer? The effects work without one too.** In demo mode the water and the sand rock by themselves, and the ball finds its own way through the maze. The lava lamp and the hourglass run upright, and the hourglass turns itself over. This happens automatically when no sensor is found. With a sensor you can switch it on in the effect settings: *Demo* in Fluid, Sand and Maze, *Ignore tilt* in Lava.
+
 <!-- VIDEO: when the film is ready, put it here, for example:
 [![Watch the video](https://img.youtube.com/vi/VIDEO_ID/maxresdefault.jpg)](https://youtu.be/VIDEO_ID)
 -->
