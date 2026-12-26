@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WLED-MotionMatrix</title>
-<meta name="description" content="WLED for the Waveshare ESP32-S3-RGB-Matrix with five effects that follow the motion sensor: water, sand, a maze, a lava lamp and an hourglass.">
+<meta name="description" content="WLED for the Waveshare ESP32-S3-RGB-Matrix with six effects that follow the motion sensor: water, sand, a maze, a lava lamp, an hourglass and a wooden labyrinth game.">
 <meta property="og:title" content="WLED-MotionMatrix">
-<meta property="og:description" content="Tilt it, shake it, turn it over. Five motion effects for a HUB75 LED panel.">
+<meta property="og:description" content="Tilt it, shake it, turn it over. Six motion effects for a HUB75 LED panel.">
 <meta property="og:image" content="https://charlie-cheetah.github.io/WLED-MotionMatrix/media/card.png">
 <meta property="og:url" content="https://charlie-cheetah.github.io/WLED-MotionMatrix/">
 <meta name="twitter:card" content="summary_large_image">
@@ -49,7 +49,7 @@ footer{border-top:1px solid var(--line);padding-top:26px;padding-bottom:56px;col
 <section class="hero">
   <div>
     <h1>WLED-<wbr>MotionMatrix</h1>
-    <p>Tilt it, shake it, turn it over. WLED for the Waveshare ESP32-S3-RGB-Matrix, with five effects that follow the motion sensor on the board.</p>
+    <p>Tilt it, shake it, turn it over. WLED for the Waveshare ESP32-S3-RGB-Matrix, with six effects that follow the motion sensor on the board.</p>
     <div class="links">
       <a href="https://github.com/charlie-cheetah/WLED-MotionMatrix">Get it on GitHub</a>
       <a href="#install">How to install</a>
@@ -65,15 +65,16 @@ footer{border-top:1px solid var(--line);padding-top:26px;padding-bottom:56px;col
 </section>
 
 <section>
-  <h2>Five effects</h2>
+  <h2>Six effects</h2>
   <p class="note">Rendered on a PC with the same code that runs on the panel. <button id="pause" type="button">Pause all</button></p>
-  <p><strong>No accelerometer? The effects work without one too.</strong> In demo mode the water and the sand rock by themselves, and the ball finds its own way through the maze. The lava lamp and the hourglass run upright, and the hourglass turns itself over. This starts automatically when no sensor is found.</p>
+  <p><strong>No accelerometer? The effects work without one too.</strong> In demo mode the water and the sand rock by themselves, and the ball finds its own way through the maze and past the holes. The lava lamp and the hourglass run upright, and the hourglass turns itself over. This starts automatically when no sensor is found.</p>
   <div class="fx">
     <article><video src="media/fluid.mp4" poster="media/fluid.png" autoplay muted loop playsinline aria-label="Tilt Fluid preview"></video><div><h3>Tilt Fluid</h3><p>Water that pours, splashes and foams. Make it thick as honey, or add more until the panel is half full.</p></div></article>
     <article><video src="media/sand.mp4" poster="media/sand.png" autoplay muted loop playsinline aria-label="Tilt Sand preview"></video><div><h3>Tilt Sand</h3><p>One grain is one pixel. Coloured layers pile up, hold on a gentle slope, then come down as an avalanche.</p></div></article>
     <article><video src="media/maze.mp4" poster="media/maze.png" autoplay muted loop playsinline aria-label="Tilt Maze preview"></video><div><h3>Tilt Maze</h3><p>Roll the ball to the goal and the next maze grows around it. Left alone, it can play by itself.</p></div></article>
     <article><video src="media/lava.mp4" poster="media/lava.png" autoplay muted loop playsinline aria-label="Tilt Lava preview"></video><div><h3>Tilt Lava</h3><p>A lava lamp whose heater is always on the side that is down. Turn it and the wax finds a new way up.</p></div></article>
     <article><video src="media/hourglass.mp4" poster="media/hourglass.png" autoplay muted loop playsinline aria-label="Tilt Hourglass preview"></video><div><h3>Tilt Hourglass</h3><p>A timer from 10 seconds to 1 hour. Turn the panel over and the sand runs back.</p></div></article>
+    <article><video src="media/holes.mp4" poster="media/holes.png" autoplay muted loop playsinline aria-label="Tilt Holes preview"></video><div><h3>Tilt Holes</h3><p>The wooden labyrinth game. A ball that falls into a hole goes back to the start, and every level has more holes.</p></div></article>
   </div>
 </section>
 
@@ -84,7 +85,7 @@ footer{border-top:1px solid var(--line);padding-top:26px;padding-bottom:56px;col
     <li>HUB75 panels. Tested with one 64×32 panel and with two chained to 64×64.</li>
     <li>A 5 V supply that is strong enough for the panels.</li>
   </ul>
-  <p>At 64×64 the water runs at about 40 frames per second and the other four at 43, measured on one board. Everything else in WLED 16.1.0 still works: presets, palettes, the app, Home Assistant.</p>
+  <p>At 64×64 the water runs at about 40 frames per second and the other five at 43, measured on one board. Everything else in WLED 16.1.0 still works: presets, palettes, the app, Home Assistant.</p>
 </section>
 
 <section id="install">
