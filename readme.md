@@ -41,23 +41,28 @@ At 64×64 the water runs at about 40 frames per second and the other four at 43,
 ## Install
 
 1. Put the official WLED 16.0.1 for this board (`ESP32-S3_Waveshare_HUB75`) on it and set up Wi-Fi and the panel.
-2. Build this fork on Linux or in WSL (tested in WSL with Debian; building directly on Windows failed on the one PC where it was tried). You need git, Node.js and Python 3:
-
-   ```bash
-   git clone https://github.com/charlie-cheetah/WLED-MotionMatrix.git
-   cd WLED-MotionMatrix
-   npm ci
-   python3 -m venv venv && . venv/bin/activate
-   pip install -r requirements.txt
-   pio run -e waveshare_motionmatrix
-   ```
-
-3. In WLED open *Config → Security & Updates → Manual OTA Update* and choose `.pio/build/waveshare_motionmatrix/firmware.bin`. Settings and presets stay. WLED accepts the file only from a device in the same subnet unless you change that option.
+2. Download the `.bin` from the [latest release](https://github.com/charlie-cheetah/WLED-MotionMatrix/releases/latest).
+3. In WLED open *Config → Security & Updates → Manual OTA Update* and choose that file. Settings and presets stay. WLED accepts the file only from a device in the same subnet unless you change that option.
 4. Choose one of the **Tilt** effects.
 
 If "down" is on the wrong side, hold the panel upright, open **Info** and press **Panel is upright now**.
 
 Updating from the official WLED installer or release page replaces this firmware and removes the effects.
+
+### Build it yourself
+
+Use Linux or WSL (tested in WSL with Debian; building directly on Windows failed on the one PC where it was tried). You need git, Node.js and Python 3:
+
+```bash
+git clone https://github.com/charlie-cheetah/WLED-MotionMatrix.git
+cd WLED-MotionMatrix
+npm ci
+python3 -m venv venv && . venv/bin/activate
+pip install -r requirements.txt
+pio run -e waveshare_motionmatrix
+```
+
+The result is `.pio/build/waveshare_motionmatrix/firmware.bin`.
 
 ## Credits
 
