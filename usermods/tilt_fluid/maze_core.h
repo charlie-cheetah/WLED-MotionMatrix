@@ -22,7 +22,7 @@ namespace tiltmaze {
 constexpr uint32_t MAGIC        = 0x4D415A31;
 constexpr int      MIN_CORRIDOR = 2;       // pixels; only panels too small for that get 1
 constexpr int      MAX_CORRIDOR = 8;
-constexpr float    DEAD_G       = 0.09f;   // lying on a table the sensor of this panel read up to 0.08 g
+constexpr float    DEAD_G       = 0.09f;   // room for the offset of the sensor: the test board read up to 0.08 g lying flat
 constexpr float    STEP         = 0.2f;    // longest move between two looks at the walls, pixels
 
 struct Params {

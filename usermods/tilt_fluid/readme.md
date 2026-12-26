@@ -60,7 +60,7 @@ Choosing Tilt Sand keeps the palette that is set; choosing Tilt Fluid sets it to
 
 <img src="../../images/motionmatrix/maze.gif" width="256" alt="Tilt Maze, preview">
 
-Tilt the panel to roll the ball to the pulsing goal. A rainbow ring then clears the walls and the next maze grows around the ball; its goal is always the cell that is farthest to reach. It works with the panel in the hands, lying flat and tilted a little, or standing up and turned. On a table the ball stays where it is: tilts below about 5° (0.09 g) do nothing, because the sensor of the test panel showed up to 0.08 g lying flat.
+Tilt the panel to roll the ball to the pulsing goal. A rainbow ring then clears the walls and the next maze grows around the ball; its goal is always the cell that is farthest to reach. It works with the panel in the hands, lying flat and tilted a little, or standing up and turned. On a table the ball stays where it is: tilts below about 5° (0.09 g) do nothing, because a sensor can show a small tilt even lying flat (up to 0.08 g on the test board).
 
 | Control | Does |
 |---|---|
@@ -121,7 +121,9 @@ The Info page also shows the sensor reading and the time one step of the simulat
 ## Good to know
 
 - **Presets store the effect by number.** In WLED 16.0.1 the numbers are 142 (Fluid), 169 (Sand), 170 (Maze), 171 (Lava) and 220 (Hourglass). They can change with another WLED version, and other firmware plays another effect for them.
-- **I2C.** If the saved config has I2C pins -1/-1, the usermod starts the bus itself on the pins of the board (SDA 47, SCL 48 on the Waveshare). For other wiring set the I2C pins in WLED, or build with `-D TILT_FLUID_SDA=... -D TILT_FLUID_SCL=...`.
+- **I2C.** If the saved config has I2C pins -1/-1, the usermod starts the bus itself on the pins of the board (SDA 47, SCL 48 on the Waveshare), so -1/-1 does not switch I2C off in this build. The bus runs at 400 kHz. For other wiring set the I2C pins in WLED, or build with `-D TILT_FLUID_SDA=... -D TILT_FLUID_SCL=...`.
+- **When no Tilt effect runs,** the sensor is still read twice a second for the Info page, which always shows its reading and the calibration button.
+- **Hourglass size.** It needs a segment from 7x14 to 255x255 pixels; outside that range only a plain colour is shown.
 - Changing the palette from Default to another one with a transition time above 0 shows WLED's party colours for a moment.
 
 ## Files

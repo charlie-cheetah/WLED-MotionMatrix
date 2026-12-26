@@ -36,12 +36,12 @@ The WLED core is unchanged. WLED's own readme is kept in [readme_wled.md](readme
 - One or more HUB75 panels. Tested: one 64×32 panel, and two of them chained to 64×64
 - A 5 V supply that is strong enough for the panels. A weak one can show up as wrong colours
 
-At 64×64 the water runs at about 40 frames per second and the other four at 43.
+At 64×64 the water runs at about 40 frames per second and the other four at 43, measured on one board with the default sliders.
 
 ## Install
 
 1. Put the official WLED 16.0.1 for this board (`ESP32-S3_Waveshare_HUB75`) on it and set up Wi-Fi and the panel.
-2. Build this fork on Linux or in WSL (the build did not work with PlatformIO on Windows itself). You need git, Node.js and Python 3:
+2. Build this fork on Linux or in WSL (tested in WSL with Debian; building directly on Windows failed on the one PC where it was tried). You need git, Node.js and Python 3:
 
    ```bash
    git clone https://github.com/charlie-cheetah/WLED-MotionMatrix.git

@@ -714,7 +714,7 @@ class TiltFluidUsermod : public Usermod {
 
   public:
     void setup() override {
-      _effectId = strip.addEffect(255, &mode_tilt_fluid, _data_FX_MODE_TILT_FLUID);   // first, presets hold its number
+      _effectId = strip.addEffect(255, &mode_tilt_fluid, _data_FX_MODE_TILT_FLUID);   // keep this order: presets store the number of an effect
       _sandId   = strip.addEffect(255, &mode_tilt_sand, _data_FX_MODE_TILT_SAND);
       _mazeId   = strip.addEffect(255, &mode_tilt_maze, _data_FX_MODE_TILT_MAZE);
       _lavaId   = strip.addEffect(255, &mode_tilt_lava, _data_FX_MODE_TILT_LAVA);
