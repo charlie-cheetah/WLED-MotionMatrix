@@ -3,11 +3,12 @@
 **Tilt it, shake it, turn it over.** [WLED](https://github.com/wled/WLED) for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix), with five effects that follow the motion sensor on the board.
 
 <table><tr>
-<td align="center" valign="top" width="20%"><img src="images/motionmatrix/fluid.gif" width="160" alt="Tilt Fluid"><br><b>Tilt Fluid</b><br>Water that pours, splashes and foams</td>
-<td align="center" valign="top" width="20%"><img src="images/motionmatrix/sand.gif" width="160" alt="Tilt Sand"><br><b>Tilt Sand</b><br>Coloured layers that pile up and slide</td>
-<td align="center" valign="top" width="20%"><img src="images/motionmatrix/maze.gif" width="160" alt="Tilt Maze"><br><b>Tilt Maze</b><br>Roll the ball to the goal</td>
-<td align="center" valign="top" width="20%"><img src="images/motionmatrix/lava.gif" width="160" alt="Tilt Lava"><br><b>Tilt Lava</b><br>The heater is always on the side that is down</td>
-<td align="center" valign="top" width="20%"><img src="images/motionmatrix/hourglass.gif" width="160" alt="Tilt Hourglass"><br><b>Tilt Hourglass</b><br>A timer from 10 seconds to 1 hour</td>
+<td align="center" valign="top" width="33%"><img src="images/motionmatrix/fluid.gif" width="160" alt="Tilt Fluid"><br><b>Tilt Fluid</b><br>Water that pours, splashes and foams</td>
+<td align="center" valign="top" width="33%"><img src="images/motionmatrix/sand.gif" width="160" alt="Tilt Sand"><br><b>Tilt Sand</b><br>Coloured layers that pile up and slide</td>
+<td align="center" valign="top" width="33%"><img src="images/motionmatrix/maze.gif" width="160" alt="Tilt Maze"><br><b>Tilt Maze</b><br>Roll the ball to the goal</td>
+</tr><tr>
+<td align="center" valign="top" width="33%"><img src="images/motionmatrix/lava.gif" width="160" alt="Tilt Lava"><br><b>Tilt Lava</b><br>The heater is always on the side that is down</td>
+<td align="center" valign="top" width="33%"><img src="images/motionmatrix/hourglass.gif" width="160" alt="Tilt Hourglass"><br><b>Tilt Hourglass</b><br>A timer from 10 seconds to 1 hour</td>
 </tr></table>
 
 The pictures are rendered on a PC with the same code that runs on the panel.
