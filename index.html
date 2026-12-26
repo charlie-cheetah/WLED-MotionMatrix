@@ -91,18 +91,18 @@ footer{border-top:1px solid var(--line);padding-top:26px;padding-bottom:56px;col
   <h2>Install</h2>
   <ol>
     <li>Put the official WLED 16.0.1 for this board on it and set up Wi-Fi and the panel.</li>
-    <li>Build the firmware on Linux or in WSL:</li>
+    <li>Download the <code>.bin</code> from the <a href="https://github.com/charlie-cheetah/WLED-MotionMatrix/releases/latest">latest release</a>.</li>
+    <li>In WLED open Config → Security &amp; Updates → Manual OTA Update and choose that file. Settings and presets stay.</li>
+    <li>Choose one of the Tilt effects. If “down” is on the wrong side, hold the panel upright and press <em>Panel is upright now</em> on the Info page.</li>
   </ol>
+  <h3>Build it yourself</h3>
+  <p>On Linux or in WSL. The result is <code>.pio/build/waveshare_motionmatrix/firmware.bin</code>.</p>
 <pre>git clone https://github.com/charlie-cheetah/WLED-MotionMatrix.git
 cd WLED-MotionMatrix
 npm ci
 python3 -m venv venv &amp;&amp; . venv/bin/activate
 pip install -r requirements.txt
 pio run -e waveshare_motionmatrix</pre>
-  <ol start="3">
-    <li>In WLED open Config → Security &amp; Updates → Manual OTA Update and choose <code>.pio/build/waveshare_motionmatrix/firmware.bin</code>. Settings and presets stay.</li>
-    <li>Choose one of the Tilt effects. If “down” is on the wrong side, hold the panel upright and press <em>Panel is upright now</em> on the Info page.</li>
-  </ol>
   <p><a href="https://github.com/charlie-cheetah/WLED-MotionMatrix/blob/motionmatrix/usermods/tilt_fluid/readme.md">All sliders and settings</a></p>
 </section>
 
