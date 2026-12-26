@@ -42,7 +42,7 @@ At 64×64 the water runs at about 40 frames per second and the other four at 43,
 
 1. Put the official WLED 16.1.0 for this board (`ESP32-S3_Waveshare_HUB75`) on it and set up Wi-Fi and the panel.
 2. Download the `.bin` from the [latest release](https://github.com/charlie-cheetah/WLED-MotionMatrix/releases/latest).
-3. In WLED open *Config → Security & Updates → Manual OTA Update* and choose that file. Settings and presets stay. WLED accepts the file only from a device in the same subnet unless you change that option.
+3. In WLED open *Config → Security & Updates → Manual OTA Update* and choose that file. Settings and presets stay. WLED accepts the file only from a device in the same subnet unless you change that option, and since 16.1.0 the settings page lets you switch it off only from that subnet.
 4. Choose one of the **Tilt** effects.
 
 If "down" is on the wrong side, hold the panel upright, open **Info** and press **Panel is upright now**.
