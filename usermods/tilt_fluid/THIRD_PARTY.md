@@ -1,0 +1,36 @@
+# Where the code of this usermod comes from
+
+The usermod is licensed under the EUPL v1.2 or later, like WLED itself (see `LICENSE` in the root of the repository).
+
+| Part | Origin |
+|---|---|
+| `fluid_core.h` (Tilt Fluid) | Written for this project. The method (particles to a staggered grid, pushing particles apart, Gauss-Seidel solver with density correction, back to the particles) follows [demo 18 "FLIP Fluid"](https://github.com/matthias-research/pages/blob/master/tenMinutePhysics/18-flip.html) of [Ten Minute Physics](https://matthias-research.github.io/pages/tenMinutePhysics/) by Matthias Müller, MIT. The idea of running it on an ESP32-S3 with an accelerometer comes from [Vateva/Esp32FluidSimulation8x8](https://github.com/Vateva/Esp32FluidSimulation8x8), MIT, which was read as a reference. |
+| `sand_core.h`, `maze_core.h`, `lava_core.h`, `glass_core.h` | Written for this project, not based on another project's code. |
+| `tilt_fluid.cpp` (sensor driver, effects, settings) | Written for this project against the usermod and effect API of [WLED](https://github.com/wled/WLED), EUPL v1.2. No sensor library is used. |
+| Small well-known building blocks | The xorshift32 random generator (George Marsaglia), the fast inverse square root known from Quake III, and metaballs (Jim Blinn). Used as published techniques. |
+
+The code was written with an AI assistant (Claude Code by Anthropic) and tested on the real panel.
+
+## MIT License of the two fluid projects
+
+Copyright 2022 Matthias Müller - Ten Minute Physics, www.youtube.com/c/TenMinutePhysics, www.matthiasMueller.info/tenMinutePhysics
+
+Copyright (c) 2025 Vateva
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -1,103 +1,72 @@
-<p align="center">
-  <img src="/images/wled_logo_akemi.png">
-  <a href="https://github.com/wled-dev/WLED/releases"><img src="https://img.shields.io/github/release/wled-dev/WLED.svg?style=flat-square"></a>
-  <a href="https://raw.githubusercontent.com/wled-dev/WLED/main/LICENSE"><img src="https://img.shields.io/github/license/wled-dev/wled?color=blue&style=flat-square"></a>
-  <a href="https://wled.discourse.group"><img src="https://img.shields.io/discourse/topics?colorB=blue&label=forum&server=https%3A%2F%2Fwled.discourse.group%2F&style=flat-square"></a>
-  <a href="https://discord.gg/QAh7wJHrRM"><img src="https://img.shields.io/discord/473448917040758787.svg?colorB=blue&label=discord&style=flat-square"></a>
-  <a href="https://kno.wled.ge"><img src="https://img.shields.io/badge/quick_start-wiki-blue.svg?style=flat-square"></a>
-  <a href="https://github.com/Aircoookie/WLED-App"><img src="https://img.shields.io/badge/app-wled-blue.svg?style=flat-square"></a>
-  <a href="https://gitpod.io/#https://github.com/wled-dev/WLED"><img src="https://img.shields.io/badge/Gitpod-ready--to--code-blue?style=flat-square&logo=gitpod"></a>
-</p>
+# WLED-MotionMatrix
 
-# Welcome to WLED! ✨
+**Tilt it, shake it, turn it over.** [WLED](https://github.com/wled/WLED) for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix), with five effects that follow the motion sensor on the board.
 
-A fast and feature-rich firmware for ESP32 microcontrollers to control addressable LEDs — from simple strips to large 2D matrices and HUB75 panels.
+<table><tr>
+<td align="center" valign="top" width="20%"><img src="images/motionmatrix/fluid.gif" width="160" alt="Tilt Fluid"><br><b>Tilt Fluid</b><br>Water that pours, splashes and foams</td>
+<td align="center" valign="top" width="20%"><img src="images/motionmatrix/sand.gif" width="160" alt="Tilt Sand"><br><b>Tilt Sand</b><br>Coloured layers that pile up and slide</td>
+<td align="center" valign="top" width="20%"><img src="images/motionmatrix/maze.gif" width="160" alt="Tilt Maze"><br><b>Tilt Maze</b><br>Roll the ball to the goal</td>
+<td align="center" valign="top" width="20%"><img src="images/motionmatrix/lava.gif" width="160" alt="Tilt Lava"><br><b>Tilt Lava</b><br>The heater is always on the side that is down</td>
+<td align="center" valign="top" width="20%"><img src="images/motionmatrix/hourglass.gif" width="160" alt="Tilt Hourglass"><br><b>Tilt Hourglass</b><br>A timer from 10 seconds to 1 hour</td>
+</tr></table>
 
-Originally created by [Aircoookie](https://github.com/Aircoookie), now maintained by a community of contributors.
+The pictures are rendered on a PC with the same code that runs on the panel.
 
-## ⚙️ Features
+<!-- VIDEO: when the film is ready, put it here, for example:
+[![Watch the video](https://img.youtube.com/vi/VIDEO_ID/maxresdefault.jpg)](https://youtu.be/VIDEO_ID)
+-->
 
-### Effects & Visuals
-- [**200+ built-in effects**](https://kno.wled.ge/features/effects/) including classic animations, audio-reactive, and 2D/matrix effects
-- [50+ color palettes](https://kno.wled.ge/features/palettes/) plus a built-in **custom palette editor** (PixelForge)
-- [**2D LED matrix support**](https://kno.wled.ge/advanced/mapping/) with dedicated 2D effects and flexible panel mapping
-- [**HUB75 RGB matrix panel support**](https://kno.wled.ge/advanced/HUB75/) (ESP32)
-- [**AudioReactive**](https://kno.wled.ge/advanced/audio-reactive/) effects — included by default, responding to sound via microphone, line-in, or network audio source
-- Effect blending for smooth transitions between animations
-- Antialiased drawing functions for smooth graphics
+[Project page](https://charlie-cheetah.github.io/WLED-MotionMatrix/) · [All sliders and settings](usermods/tilt_fluid/readme.md) · [Where the code comes from](usermods/tilt_fluid/THIRD_PARTY.md)
 
-### Segments & Control
-- [**Segments**](https://kno.wled.ge/features/segments/) — apply different effects, colors and palettes to independent parts of your LED setup simultaneously
-- Up to **250 presets** to save and recall colors, effects and segment configurations — supports [playlists](https://kno.wled.ge/features/presets/) for automated cycling
-- Nightlight function with configurable dimming curve
-- Configurable **Auto Brightness Limiter** (per output) for safe operation
+## What is different from WLED
 
-### Hardware Support
-- **ESP32** (all variants: original, S2, S3, C3)
-- [**Up to 17 LED outputs**](https://kno.wled.ge/features/multi-strip/) on ESP32 using parallel I2S + RMT
-- [Addressable LED support](https://kno.wled.ge/basics/compatible-led-strips/): WS2812B, WS2811, WS2815, SK6812, WS2805, TM1914, APA102, WS2801, LPD8806, and many more
-- RGBW, [RGB+CCT](https://kno.wled.ge/features/cct/) and white-only strips
-- PWM outputs for analog LEDs and dimmers
-- [**Ethernet** support](https://kno.wled.ge/features/ethernet-lan/) for a wide range of boards (QuinLED, LILYGO, Olimex, and more)
-- Filesystem-based config for easy backup and restore of presets and settings
-- Full OTA firmware updates (HTTP + ArduinoOTA), password-protectable
+Everything WLED 16.0.1 does still works. This fork adds:
 
-### Connectivity & Integrations
-- **WLED app** for [Android](https://play.google.com/store/apps/details?id=ca.cgagnier.wlednativeandroid) and [iOS](https://apps.apple.com/gb/app/wled-native/id6446207239)
-- [JSON](https://kno.wled.ge/interfaces/json-api/) and [HTTP request](https://kno.wled.ge/interfaces/http-api/) APIs
-- **Multi-WiFi** — connect to up to 3 networks with automatic AP fallback
-- **ESP-NOW** wireless sync between devices (no WiFi router required)
-- [**MQTT**](https://kno.wled.ge/interfaces/mqtt/) with Home Assistant discovery
-- [**E1.31, Art-Net**](https://kno.wled.ge/interfaces/e1.31-dmx/), [DDP](https://kno.wled.ge/interfaces/ddp/) and [TPM2.net](https://kno.wled.ge/interfaces/udp-realtime/) for DMX/professional lighting control
-- [UDP realtime sync](https://kno.wled.ge/interfaces/udp-notifier/) across multiple WLED devices
-- Alexa voice control (on/off, brightness, color)
-- [Philips Hue sync](https://kno.wled.ge/interfaces/philips-hue/)
-- [diyHue](https://github.com/diyhue/diyHue) and [Hyperion](https://github.com/hyperion-project/hyperion.ng) integration
-- [Adalight / TPM2](https://kno.wled.ge/interfaces/serial/) (PC ambilight via serial)
-- [Infrared remote control](https://kno.wled.ge/interfaces/infrared/) (24-key RGB, receiver required)
-- Timers and schedules (NTP time sync, full timezone and DST support)
+- the usermod [`usermods/tilt_fluid`](usermods/tilt_fluid) with the five effects and its own driver for the QMI8658 sensor,
+- the build environment `waveshare_motionmatrix` in `platformio.ini`.
 
-### Developer-Friendly
-- **Usermod system** — extend WLED with community or custom modules without modifying core code
-- Large and active [usermod library](https://kno.wled.ge/advanced/community-usermods/) including AudioReactive, temperature sensors, rotary encoders, displays, and much more
-- Well-documented [JSON API](https://kno.wled.ge/interfaces/json-api/)
-- Licensed under the **EUPL v1.2**
+The WLED core is unchanged. WLED's own readme is kept in [readme_wled.md](readme_wled.md).
 
-## 📲 Quick start guide and documentation
+## What you need
 
-See the [documentation at kno.wled.ge](https://kno.wled.ge)!
+- Waveshare ESP32-S3-RGB-Matrix (the QMI8658 sensor is on the board)
+- One or more HUB75 panels. Tested: one 64×32 panel, and two of them chained to 64×64
+- A 5 V supply that is strong enough for the panels. A weak one can show up as wrong colours
 
-[Tutorials and getting-started guides](https://kno.wled.ge/basics/tutorials/) to help you get your project running quickly.
+At 64×64 the water runs at about 40 frames per second and the other four at 43.
 
-## 🖼️ User interface
+## Install
 
-<img src="/images/macbook-pro-space-gray-on-the-wooden-table.jpg" width="50%"><img src="/images/walking-with-iphone-x.jpg" width="50%">
+1. Put the official WLED 16.0.1 for this board (`ESP32-S3_Waveshare_HUB75`) on it and set up Wi-Fi and the panel.
+2. Build this fork on Linux or in WSL (the build did not work with PlatformIO on Windows itself). You need git, Node.js and Python 3:
 
-## 💾 Compatible hardware
+   ```bash
+   git clone https://github.com/charlie-cheetah/WLED-MotionMatrix.git
+   cd WLED-MotionMatrix
+   npm ci
+   python3 -m venv venv && . venv/bin/activate
+   pip install -r requirements.txt
+   pio run -e waveshare_motionmatrix
+   ```
 
-See the [compatible hardware list](https://kno.wled.ge/basics/compatible-hardware) on the wiki.
+3. In WLED open *Config → Security & Updates → Manual OTA Update* and choose `.pio/build/waveshare_motionmatrix/firmware.bin`. Settings and presets stay. WLED accepts the file only from a device in the same subnet unless you change that option.
+4. Choose one of the **Tilt** effects.
 
-## ✌️ Other
+If "down" is on the wrong side, hold the panel upright, open **Info** and press **Panel is upright now**.
 
-Licensed under the [EUPL v1.2](https://raw.githubusercontent.com/wled-dev/WLED/main/LICENSE).  
-Credits to all [contributors](https://kno.wled.ge/about/contributors/)!  
-CORS proxy by [Corsfix](https://corsfix.com/).
+Updating from the official WLED installer or release page replaces this firmware and removes the effects.
 
-Join the Discord server to discuss everything about WLED!
+## Credits
 
-<a href="https://discord.gg/QAh7wJHrRM"><img src="https://discordapp.com/api/guilds/473448917040758787/widget.png?style=banner2" width="25%"></a>
+- **[WLED](https://github.com/wled/WLED)** by Christian Schwinne (Aircoookie) and the WLED contributors. This is a fork, and nearly all of the firmware is their work. To support them, see the links in [their readme](readme_wled.md).
+- **[Ten Minute Physics](https://matthias-research.github.io/pages/tenMinutePhysics/)** by Matthias Müller (MIT): the FLIP method behind Tilt Fluid.
+- **[Vateva/Esp32FluidSimulation8x8](https://github.com/Vateva/Esp32FluidSimulation8x8)** (MIT): the idea of a tilting fluid on an ESP32-S3.
+- The effects were written with an AI assistant, Claude Code by Anthropic, and tried out on the real panel.
 
-Check out the WLED [Discourse forum](https://wled.discourse.group)!
+Details are in [THIRD_PARTY.md](usermods/tilt_fluid/THIRD_PARTY.md). Libraries that WLED downloads during the build keep their own licences.
 
-If you'd like to reach the original creator privately: [dev.aircoookie@gmail.com](mailto:dev.aircoookie@gmail.com).
+## License
 
-If WLED brightens up your day, you can [send a gift to Aircoookie via PayPal](https://paypal.me/aircoookie).
+[EUPL v1.2 or later](LICENSE), the same as WLED. If you pass on the firmware or a changed version, you have to make the source available under the same terms.
 
----
-
-*Disclaimer:*
-
-If you are prone to photosensitive epilepsy, we recommend you do **not** use this software.  
-If you still want to try, avoid strobe, lightning or noise modes and high effect speed settings.
-
-As per the EUPL license, no liability is assumed for any damage to you or any other person or equipment.
+This is a hobby project. It is not made or endorsed by the WLED project or by Waveshare.
