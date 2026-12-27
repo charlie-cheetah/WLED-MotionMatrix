@@ -1,13 +1,15 @@
 #include "wled.h"
 
 /*
- * Ten 2D effects that follow a motion sensor (QMI8658): Tilt Fluid, water made of particles,
+ * Eleven 2D effects and a test screen that follow a motion sensor (QMI8658): Tilt Fluid, water made of particles,
  * Tilt Sand, coloured sand that piles up and slides, Tilt Maze, a ball in a maze,
  * Tilt Lava, a lava lamp, Tilt Hourglass, a timer, Tilt Holes, a wooden board with holes
  * that the ball can fall into, Tilt Mercury, silver drops that run together and burst when
  * shaken, Tilt Sketch, a ball that draws a coloured line until a shake wipes it,
- * Tilt Gello, a blob of jelly that wobbles after every movement, and Tilt Window, a room or
- * a tunnel behind the panel, whose perspective changes with the tilt. All of them use the
+ * Tilt Gello, a blob of jelly that wobbles after every movement, Tilt Window, a room or
+ * a tunnel behind the panel, whose perspective changes with the tilt, and Tilt Ink, coloured
+ * ink in water that sinks in streaks and curls into whirls. Tilt Level is a spirit level that shows
+ * all readings of the sensor. All of them use the
  * accelerometer and the gyroscope.
  * Made for the Waveshare ESP32-S3-RGB-Matrix; see readme.md.
  */
@@ -22,6 +24,7 @@
 #define MERCURY_HOT FLUID_HOT
 #define GELLO_HOT FLUID_HOT
 #define WINDOW_HOT FLUID_HOT
+#define INK_HOT FLUID_HOT
 #include "motion_core.h"
 #include "fluid_core.h"
 #include "sand_core.h"
@@ -33,6 +36,8 @@
 #include "sketch_core.h"
 #include "gello_core.h"
 #include "window_core.h"
+#include "ink_core.h"
+#include "imu_core.h"
 
 #ifndef TILT_FLUID_SDA
   #ifdef I2CSDAPIN
@@ -55,6 +60,7 @@ constexpr float MAX_FILL       = 0.6f;     // largest share of the screen that w
 constexpr float GRAVITY        = 200.0f;   // cells/s^2 for 1 g on a 64x64 matrix
 constexpr float SAND_GRAVITY   = 250.0f;   // pixels/s^2 for 1 g on a panel 64 pixels long
 constexpr float GELLO_GRAVITY  = 500.0f;   // pixels/s^2 for 1 g on a panel 64 pixels long
+constexpr float INK_GRAVITY    = 170.0f;   // the same for pure ink in water
 constexpr float MERCURY_GRAVITY = 100.0f;  // pixels/s^2 for 1 g on a panel 64 pixels long
 constexpr float MERCURY_CHEAP_MS = 7.0f;   // up to this time per frame there is room for more steps
 constexpr float SHAKE_G        = 0.45f;    // how far the reading must be from 1 g to count as a shake
@@ -74,6 +80,7 @@ class Qmi8658 {
     float x = 0.0f, y = 0.0f, z = 0.0f;   // smoothed reading of the accelerometer in g, chip axes
     tiltmotion::Gyro gyro;                // how it is being turned, chip axes
     tiltmotion::Down down;                // which way is down, from both, chip axes
+    float raw[6] = {};                    // the last reading as it came: accelerometer in g, gyroscope in degrees per second, chip axes
     uint8_t address = 0;
 
     void begin() { state = State::Searching; _last = millis(); _wait = 0; }
@@ -136,6 +143,7 @@ class Qmi8658 {
             acc[i]  = int16_t(b[2 * i] | (b[2 * i + 1] << 8)) * (1.0f / 8192.0f);
             rate[i] = int16_t(b[2 * i + 6] | (b[2 * i + 7] << 8)) * (1.0f / 32.0f);
           }
+          for (unsigned i = 0; i < 3; i++) { raw[i] = acc[i]; raw[i + 3] = rate[i]; }
           const float nx = acc[0], ny = acc[1], nz = acc[2];
           const bool gap = state == State::Starting || age > 100;   // nothing recent to smooth with
           if (now - _started >= 300) _gyroUp = true;   // it needs a moment to get going. Kept, because the clock starts over after 49 days
@@ -192,7 +200,7 @@ uint8_t *inkMem      = nullptr;
 size_t   gridSize = 0, inkSize = 0;
 
 // for the info page
-enum class Shown : uint8_t { Water, Sand, Maze, Lava, Glass, Holes, Mercury, Sketch, Gello, Window };
+enum class Shown : uint8_t { Water, Sand, Maze, Lava, Glass, Holes, Mercury, Sketch, Gello, Window, Ink, Level };
 volatile Shown    shown          = Shown::Water;
 volatile uint16_t shownParticles = 0;        // mazes solved for the maze, the level for the holes, drawings wiped for the sketch, 1 for the tunnel
 volatile uint8_t  shownSteps     = 0;
@@ -235,16 +243,20 @@ void gravityFor(const Segment &seg, bool demo, unsigned long now, float &gx, flo
   toSegment(seg, gx, gy);
 }
 
-// How the panel is being turned, in the directions of the picture of a segment, in rad/s. All 0 without a sensor, in the
-// demo, and until the gyroscope knows its zero, which takes a second in which the panel is not moved
-tiltmotion::Turning turningFor(const Segment &seg, bool demo) {
-  tiltmotion::Turning t;
-  if (sensor.state != Qmi8658::State::Running || demo) return t;
-  t = tiltmotion::turningOnPanel(sensor.gyro.x, sensor.gyro.y, sensor.gyro.z, rotation, mirrored);
+// Rates about the axes of the chip, in the directions of the picture of a segment
+tiltmotion::Turning turnedFor(const Segment &seg, float x, float y, float z) {
+  tiltmotion::Turning t = tiltmotion::turningOnPanel(x, y, z, rotation, mirrored);
   if (seg.transpose) t.transpose();   // in the same order as toSegment()
   if (seg.reverse)   t.flipX();
   if (seg.reverse_y) t.flipY();
   return t;
+}
+
+// How the panel is being turned, in the directions of the picture of a segment, in rad/s. All 0 without a sensor, in the
+// demo, and until the gyroscope knows its zero, which takes a second in which the panel is not moved
+tiltmotion::Turning turningFor(const Segment &seg, bool demo) {
+  if (sensor.state != Qmi8658::State::Running || demo) return tiltmotion::Turning();
+  return turnedFor(seg, sensor.gyro.x, sensor.gyro.y, sensor.gyro.z);
 }
 
 // How hard the panel is shaken, in g. Turning it keeps the reading at 1 g, shaking does not
@@ -1015,13 +1027,118 @@ static const char _data_FX_MODE_TILT_WINDOW[] PROGMEM =
   "Tilt Window@!,Depth,Tilt force,Tiles,Sway,Tunnel,Demo (no sensor),Straighten now;Walls;!;2;sx=128,ix=64,c1=128,c2=64,c3=8,pal=0";
 
 
+
+// Sliders: Speed, Ink, Tilt force, Fading, Whirls. Checkboxes: Demo, Stir now.
+static void mode_tilt_ink(void) {
+  if (!strip.isMatrix || !SEGMENT.is2D()) { SEGMENT.fill(SEGCOLOR(0)); return; }
+  const unsigned w = SEG_W, h = SEG_H;
+  lastUse  = lastAreaUse = millis();
+  everUsed = true;
+  if (!SEGENV.allocateData(tiltink::Ink::stateSize(w, h)) || !ensure(gridMem, gridSize, tiltink::Ink::waterSize(w, h)) || !ensure(inkMem, inkSize, tiltink::Ink::linesSize(w))) {
+    errorFlag = ERR_NORAM;
+    SEGMENT.fill(SEGCOLOR(0));
+    return;
+  }
+
+  const unsigned long t0 = micros();
+  const unsigned long now = millis();
+  tiltink::Ink ink;
+  const bool fresh = ink.attach(SEGENV.data, gridMem, inkMem, w, h, hw_random());
+  tiltink::Ink::Header &hd = *ink.hd;
+  if (fresh) hd.lastMs = now - FRAMETIME;
+  // "Stir now" works like a button: every change of the checkbox stirs the water
+  else if (hd.again != SEGMENT.check3) ink.stir(1.0f);
+  hd.again = SEGMENT.check3;
+
+  uint32_t lut[256];
+  jellyColors(lut);
+  const bool demo = SEGMENT.check2 || sensor.state != Qmi8658::State::Running;
+  const float stay = SEGMENT.custom2 / 255.0f;
+  tiltink::Params p;
+  gravityFor(SEGMENT, demo, now, p.gx, p.gy);
+  p.dt     = frameTime(now, hd.lastMs, SEGMENT.speed);
+  p.real   = p.dt / speedFactor(SEGMENT.speed);
+  p.force  = INK_GRAVITY * max(w, h) / 64.0f * SEGMENT.custom1 / 128.0f;
+  p.feels  = !demo && sensor.gyro.ready();
+  p.turn   = turningFor(SEGMENT, demo).z;
+  p.jolt   = demo ? 0.0f : shakeNow();
+  p.ink    = SEGMENT.intensity / 255.0f;
+  p.fade   = 1.5f + 26.0f * stay * stay;
+  p.swirl  = SEGMENT.custom3 / 31.0f;
+  p.colors = lut;
+  ink.step(p);
+
+  for (unsigned y = 0; y < h; y++)
+    for (unsigned x = 0; x < w; x++) {
+      const tiltink::Ink::Pixel px = ink.pixel(x, y);
+      SEGMENT.setPixelColorXY(int(x), int(y), RGBW32(px.r, px.g, px.b, 0));
+    }
+  const float ms = (micros() - t0) * 0.001f;
+  hd.stepMs = fresh ? ms : hd.stepMs + (ms - hd.stepMs) * 0.05f;
+  shown       = Shown::Ink;
+  shownStepMs = hd.stepMs;
+}
+static const char _data_FX_MODE_TILT_INK[] PROGMEM =
+  "Tilt Ink@!,Ink,Tilt force,Ink stays,Whirls,,Demo (no sensor),Stir now;Ink;!;2;sx=128,ix=128,c1=128,c2=128,c3=19,pal=0";
+
+
+// Sliders: Refresh, Acceleration range, Turning range. Checkboxes: Chip axes, Demo.
+static void mode_tilt_level(void) {
+  if (!strip.isMatrix || !SEGMENT.is2D()) { SEGMENT.fill(SEGCOLOR(0)); return; }
+  lastUse  = millis();
+  everUsed = true;
+  if (!SEGENV.allocateData(sizeof(tiltimu::Imu::State))) {
+    errorFlag = ERR_NORAM;
+    SEGMENT.fill(SEGCOLOR(0));
+    return;
+  }
+
+  const unsigned long t0 = micros();
+  const unsigned long now = millis();
+  tiltimu::Imu imu(*reinterpret_cast<tiltimu::Imu::State *>(SEGENV.data));
+  imu.attach(SEGENV.call == 0);
+
+  tiltimu::Params p;
+  p.refresh   = 1000 / (1 + SEGMENT.speed / 32);
+  p.accRange  = max(0.1f, 4.0f * SEGMENT.intensity / 255.0f);
+  p.gyroRange = max(20.0f, 1024.0f * SEGMENT.custom1 * SEGMENT.custom1 / 65025.0f);
+
+  // unlike the other effects it does not play by itself without a sensor, but says so
+  tiltimu::Reading r;
+  if (SEGMENT.check2) r = tiltimu::Imu::demo(now);
+  else {
+    r.there  = sensor.state == Qmi8658::State::Running;
+    r.zeroed = sensor.gyro.ready();
+    gravityFor(SEGMENT, false, now, r.down[0], r.down[1], true);
+    r.down[2] = tiltmotion::intoPanel(sensor.down.z, mirrored);
+    if (SEGMENT.check1) {   // as the chip gives them: its own axes, not smoothed, with the error of the gyroscope
+      for (unsigned i = 0; i < 6; i++) r.v[i] = sensor.raw[i];
+      r.zeroed = true;
+    } else {
+      gravityFor(SEGMENT, false, now, r.v[0], r.v[1]);
+      r.v[2] = tiltmotion::intoPanel(sensor.z, mirrored);
+      tiltmotion::Turning t = turningFor(SEGMENT, false);
+      if (!r.zeroed) t = turnedFor(SEGMENT, sensor.raw[3] * DEG_TO_RAD, sensor.raw[4] * DEG_TO_RAD, sensor.raw[5] * DEG_TO_RAD);
+      r.v[3] = t.x * RAD_TO_DEG; r.v[4] = t.y * RAD_TO_DEG; r.v[5] = t.z * RAD_TO_DEG;
+    }
+  }
+  imu.feed(r, p, now);
+  SEGMENT.fill(BLACK);
+  imu.draw(SEG_W, SEG_H, p, [](int x, int y, uint32_t c) { SEGMENT.setPixelColorXY(x, y, c); });
+  shown       = Shown::Level;
+  shownStepMs = (micros() - t0) * 0.001f;
+}
+static const char _data_FX_MODE_TILT_LEVEL[] PROGMEM =
+  "Tilt Level@Refresh,Acceleration range,Turning range,,,Chip axes (raw),Demo (no sensor);;;2;sx=128,ix=128,c1=128,o1=0,o2=0";
+
+
 class TiltFluidUsermod : public Usermod {
   private:
     static const char _name[];
     static const char _rotation[];
     static const char _mirror[];
 
-    uint8_t _effectId = 255, _sandId = 255, _mazeId = 255, _lavaId = 255, _glassId = 255, _holesId = 255, _mercuryId = 255, _sketchId = 255, _gelloId = 255, _windowId = 255;
+    uint8_t _effectId = 255, _sandId = 255, _mazeId = 255, _lavaId = 255, _glassId = 255, _holesId = 255, _mercuryId = 255, _sketchId = 255, _gelloId = 255, _windowId = 255, _inkId = 255, _levelId = 255;
 
     // calibration: requested from the web task, done in loop()
     enum class Calibration : uint8_t { None, Done, NotUpright, NoSensor };
@@ -1053,7 +1170,7 @@ class TiltFluidUsermod : public Usermod {
     const Segment &effectSegment() const {
       for (unsigned i = 0; i < strip.getSegmentsNum(); i++) {
         const Segment &seg = strip.getSegment(i);
-        if (seg.isActive() && (seg.mode == _effectId || seg.mode == _sandId || seg.mode == _mazeId || seg.mode == _lavaId || seg.mode == _glassId || seg.mode == _holesId || seg.mode == _mercuryId || seg.mode == _sketchId || seg.mode == _gelloId || seg.mode == _windowId)) return seg;
+        if (seg.isActive() && (seg.mode == _effectId || seg.mode == _sandId || seg.mode == _mazeId || seg.mode == _lavaId || seg.mode == _glassId || seg.mode == _holesId || seg.mode == _mercuryId || seg.mode == _sketchId || seg.mode == _gelloId || seg.mode == _windowId || seg.mode == _inkId || seg.mode == _levelId)) return seg;
       }
       return strip.getMainSegment();
     }
@@ -1103,6 +1220,8 @@ class TiltFluidUsermod : public Usermod {
       _sketchId = strip.addEffect(255, &mode_tilt_sketch, _data_FX_MODE_TILT_SKETCH);
       _gelloId  = strip.addEffect(255, &mode_tilt_gello, _data_FX_MODE_TILT_GELLO);
       _windowId = strip.addEffect(255, &mode_tilt_window, _data_FX_MODE_TILT_WINDOW);
+      _inkId    = strip.addEffect(255, &mode_tilt_ink, _data_FX_MODE_TILT_INK);
+      _levelId  = strip.addEffect(255, &mode_tilt_level, _data_FX_MODE_TILT_LEVEL);
       if (startBus()) sensor.begin();
     }
 
@@ -1176,6 +1295,8 @@ class TiltFluidUsermod : public Usermod {
           case Shown::Sketch: snprintf_P(text, sizeof(text), PSTR("%u drawings wiped, %.1f"), shownParticles, shownStepMs); break;
           case Shown::Gello: snprintf_P(text, sizeof(text), PSTR("jelly, %.1f"), shownStepMs); break;
           case Shown::Window: snprintf_P(text, sizeof(text), PSTR("%s, %.1f"), shownParticles ? "tunnel" : "room", shownStepMs); break;
+          case Shown::Ink: snprintf_P(text, sizeof(text), PSTR("ink, %.1f"), shownStepMs); break;
+          case Shown::Level: snprintf_P(text, sizeof(text), PSTR("level, %.1f"), shownStepMs); break;
         }
         row = user.createNestedArray(F("Tilt Fluid load"));
         row.add(text);

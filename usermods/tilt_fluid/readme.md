@@ -1,16 +1,16 @@
 # Tilt effects
 
-Ten 2D effects that follow an IMU, that is an accelerometer and a gyroscope: **Tilt Fluid** (water), **Tilt Sand**, **Tilt Maze**, **Tilt Lava**, **Tilt Hourglass**, **Tilt Holes** (the wooden labyrinth game), **Tilt Mercury** (silver drops), **Tilt Sketch** (a magic drawing board), **Tilt Gello** (a blob of jelly) and **Tilt Window** (a 3D room behind the panel). Made for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix) with its built-in QMI8658 IMU and HUB75 panels.
+Eleven 2D effects that follow an IMU, that is an accelerometer and a gyroscope: **Tilt Fluid** (water), **Tilt Sand**, **Tilt Maze**, **Tilt Lava**, **Tilt Hourglass**, **Tilt Holes** (the wooden labyrinth game), **Tilt Mercury** (silver drops), **Tilt Sketch** (a magic drawing board), **Tilt Gello** (a blob of jelly), **Tilt Window** (a 3D room behind the panel) and **Tilt Ink** (coloured ink in water). With them comes **Tilt Level**, a spirit level that shows all readings of the IMU. Made for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix) with its built-in QMI8658 IMU and HUB75 panels.
 
-The pictures are rendered on a PC with the same code that runs on the panel.
+The pictures are rendered on a PC with the same code that runs on the panel. Tilt Ink and Tilt Level are new: they are in the source, not yet in the release 16.1.0-mm4.
 
 ## Demo mode: without an IMU
 
-All ten effects also run without a sensor. When none is found, this happens automatically:
+All eleven effects also run without a sensor (Tilt Level then says *NO IMU*, or shows made-up movements with *Demo*). When none is found, this happens automatically:
 
 | Effect | Without a sensor | Switch it on with a sensor |
 |---|---|---|
-| Tilt Fluid, Tilt Sand | Rocks by itself and turns over about once a minute | *Demo (no sensor)* |
+| Tilt Fluid, Tilt Sand, Tilt Ink | Rocks by itself and turns over about once a minute | *Demo (no sensor)* |
 | Tilt Mercury | The same, and it bursts every 8 seconds (at normal speed) | *Demo (no sensor)* |
 | Tilt Gello | The same, and it gets a poke every 5 seconds (at normal speed) | *Demo (no sensor)* |
 | Tilt Window | The view moves by itself | *Demo (no sensor)* |
@@ -227,6 +227,48 @@ You look through the panel into a room with a chequered floor, a cube that float
 - It also uses the **gyroscope**: the view follows the hand at once, a push without a tilt moves it less, and turning an upright panel to the left or right works too, which the accelerometer cannot feel. After such a turn the view comes back by itself, because nothing tells the sensor where the front is. The gyroscope first needs its zero, see [IMU](#imu-accelerometer-and-gyroscope).
 - Colours: palette **Default** gives the built-in room, and a rainbow in the tunnel. Any other palette colours the walls, the floor and the cube. *Walls* is the first colour slot and only matters with palettes that use it.
 
+## Tilt Ink
+
+<img src="../../images/motionmatrix/ink.gif" width="256" alt="Tilt Ink, preview">
+
+The panel is full of water. Coloured ink runs in at the side that is up, sinks in streaks and curls into whirls; tilt the panel and the streaks are drawn to the new lower side. Inks mix where they meet and slowly fade. Lying flat nothing pulls the ink, so it shoots out near the middle and draws whirls; a small tilt is enough to pull it to a side. Shaking stirs the water.
+
+It also uses the **gyroscope**: the water does not turn with the panel. Turn the panel, standing or lying flat like a plate, and the ink stays where it was in the room, winds up into a spiral and goes on swirling when the panel stops. On an upright panel this also works in Demo and before the gyroscope knows its zero, because gravity shows the turn too.
+
+| Control | Does |
+|---|---|
+| Speed | Slow motion to double speed (middle = normal) |
+| Ink | How much ink: 1 to 5 streaks at a time, thin to thick; 0 = none. When the water is full of ink, less comes in |
+| Tilt force | How fast the ink sinks; 0 = it floats |
+| Ink stays | How long the ink can be seen: it fades to a third in 1.5 to 27 seconds, default 8 |
+| Whirls | How long whirls live and how hard the ink shoots in; 0 = calm, like syrup |
+| Demo (no sensor) | Rocks by itself. Also used automatically when no sensor is found |
+| Stir now | Works like a button: every click, on or off, stirs the water. A preset stores its position, so loading one can also do it |
+
+Colours: palette **Default** is a rainbow, every streak takes another colour from it. With another palette new ink takes its colours; ink that is already in the water keeps its own until it fades. *Ink* is the first colour slot and only matters with palettes that use it, such as **\* Color 1**. Black places of a palette are filled with a blend of the colours next to them.
+
+## Tilt Level
+
+<img src="../../images/motionmatrix/level.gif" width="256" alt="Tilt Level, preview">
+
+A test screen for the IMU: a spirit level and all six readings of the accelerometer and the gyroscope, live.
+
+- **Top left, the level.** Upright: a tube along the side that is down. Lying flat: a round one. The bubble goes to the side that is up.
+- **Top right, large: the angle from level.** Upright: how far the panel is turned, clockwise is positive, from the nearest side being down. Flat: how far it is from horizontal. Green below 0.5°. Below it, small: upright, how far it leans (blue, positive = leaning back); flat, the parts of the angle to the right (red) and down (green).
+- **AX, AY, AZ: accelerometer in g. GX, GY, GZ: gyroscope in degrees per second.** The numbers are the mean since the last refresh. The bars are live, a dot is a quarter of the range; the white mark is the furthest point of the last 1.5 seconds.
+- Directions: X to the right, Y down, Z into the panel; AY is +1.00 on an upright panel. GZ is positive when the panel turns clockwise.
+- **Orange gyroscope numbers:** it does not know its zero yet, so they contain its error; keep the panel still for a second. **NO IMU** in red: the sensor does not answer. Unlike the other effects it does not play by itself then.
+
+| Control | Does |
+|---|---|
+| Refresh | How often the numbers change, 1 to 8 times a second, default 5. The bars and the bubble are always live |
+| Acceleration range | What fills a bar, up to 4 g, default 2 g |
+| Turning range | The same for the gyroscope, 20 to 1024 °/s, default about 260 |
+| Chip axes (raw) | The six readings as the chip gives them: its own axes, not smoothed, with the error of the gyroscope. The level and the angles stay as they are |
+| Demo (no sensor) | Made-up movements, to look at the screen without a sensor |
+
+The accelerometer has a small error of its own that is not corrected, so the level can be off by a degree or more; the size of it on this board was not measured. On 64×32 the screen has a layout of its own, on smaller panels only the bubble is shown, on larger ones everything grows.
+
 ## IMU: accelerometer and gyroscope
 
 The QMI8658 on the board is a six-axis IMU (inertial measurement unit): an accelerometer and a gyroscope in one chip. All effects use both.
@@ -236,7 +278,7 @@ The QMI8658 on the board is a six-axis IMU (inertial measurement unit): an accel
 | Tilt Fluid, Tilt Sand, Tilt Mercury | Turn a panel that lies flat like a plate: the water, sand or metal is left behind, flies outwards and runs in curves. On an upright panel this is weaker, because gravity is stronger there |
 | Tilt Maze, Tilt Holes, Tilt Sketch, Tilt Lava, Tilt Hourglass | "Down" stays steady: pushing or shaking the panel hardly looks like a tilt any more |
 | Tilt Sand, Tilt Lava, Tilt Hourglass, Tilt Mercury | A shake is felt in every direction, also to the side |
-| Tilt Gello, Tilt Window, Tilt Sketch | See their sections |
+| Tilt Gello, Tilt Window, Tilt Sketch, Tilt Ink | See their sections |
 
 - A gyroscope shows a few degrees per second even when it is still. The usermod finds this error by itself whenever the panel has not moved for a second (15 seconds while no Tilt effect runs), also later on, when it gets warm. **So put the panel down for a moment after switching it on.** Until then the effects work with the accelerometer alone and the Info page says *looks for its zero, keep the panel still*.
 - The Info page shows the rates in degrees per second. *clockwise* is as you see it from the front.
@@ -250,7 +292,7 @@ The Info page also shows the sensor reading and the time one step of the simulat
 
 ## Good to know
 
-- **Presets store the effect by number.** In WLED 16.1.0 the numbers are 142 (Fluid), 169 (Sand), 170 (Maze), 171 (Lava), 223 (Hourglass; it was 220 in 16.0.1, which is now Analog Clock, so save hourglass presets again after the update), 224 (Holes), 225 (Mercury), 226 (Sketch), 227 (Gello) and 228 (Window). They can change with another WLED version, and other firmware plays another effect for them.
+- **Presets store the effect by number.** In WLED 16.1.0 the numbers are 142 (Fluid), 169 (Sand), 170 (Maze), 171 (Lava), 223 (Hourglass; it was 220 in 16.0.1, which is now Analog Clock, so save hourglass presets again after the update), 224 (Holes), 225 (Mercury), 226 (Sketch), 227 (Gello), 228 (Window), 229 (Ink) and 230 (Level). They can change with another WLED version, and other firmware plays another effect for them.
 - **I2C.** If the saved config has I2C pins -1/-1, the usermod starts the bus itself on the pins of the board (SDA 47, SCL 48 on the Waveshare), so -1/-1 does not switch I2C off in this build. The bus runs at 400 kHz. For other wiring set the I2C pins in WLED, or build with `-D TILT_FLUID_SDA=... -D TILT_FLUID_SCL=...`.
 - **When no Tilt effect runs,** the sensor is still read twice a second for the Info page, which always shows its reading and the calibration button.
 - **Hourglass size.** It needs a segment from 7x14 to 255x255 pixels; outside that range only a plain colour is shown.
@@ -262,7 +304,8 @@ The Info page also shows the sensor reading and the time one step of the simulat
 |---|---|
 | `tilt_fluid.cpp` | Sensor, effects, settings, Info page |
 | `motion_core.h` | The IMU: directions of the panel, zero of the gyroscope, both parts of the sensor together, forces while the panel is turned |
-| `fluid_core.h`, `sand_core.h`, `maze_core.h`, `holes_core.h`, `lava_core.h`, `glass_core.h`, `mercury_core.h`, `sketch_core.h`, `gello_core.h`, `window_core.h` | The simulations, without any WLED or Arduino code, so they also run on a PC. `holes_core.h` is built on `maze_core.h`; `grid_core.h` has what the games share |
+| `fluid_core.h`, `sand_core.h`, `maze_core.h`, `holes_core.h`, `lava_core.h`, `glass_core.h`, `mercury_core.h`, `sketch_core.h`, `gello_core.h`, `window_core.h`, `ink_core.h` | The simulations, without any WLED or Arduino code, so they also run on a PC. `holes_core.h` is built on `maze_core.h`; `grid_core.h` has what the games share |
+| `imu_core.h` | The screen of Tilt Level, also without WLED code |
 | `test/` | PC tests and the preview generators. Example: `cd test && g++ -O2 -std=c++17 -pthread level.cpp -o /tmp/level && /tmp/level` |
 | `THIRD_PARTY.md` | Origin of the code and licences |
 
