@@ -1,18 +1,21 @@
 # Tilt effects
 
-Seven 2D effects that follow an accelerometer: **Tilt Fluid** (water), **Tilt Sand**, **Tilt Maze**, **Tilt Lava**, **Tilt Hourglass**, **Tilt Holes** (the wooden labyrinth game) and **Tilt Mercury** (silver drops). Made for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix) with its built-in QMI8658 sensor and HUB75 panels.
+Ten 2D effects that follow an IMU, that is an accelerometer and a gyroscope: **Tilt Fluid** (water), **Tilt Sand**, **Tilt Maze**, **Tilt Lava**, **Tilt Hourglass**, **Tilt Holes** (the wooden labyrinth game), **Tilt Mercury** (silver drops), **Tilt Sketch** (a magic drawing board), **Tilt Gello** (a blob of jelly) and **Tilt Window** (a 3D room behind the panel). Made for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix) with its built-in QMI8658 IMU and HUB75 panels.
 
 The pictures are rendered on a PC with the same code that runs on the panel.
 
-## Demo mode: without an accelerometer
+## Demo mode: without an IMU
 
-All seven effects also run without a sensor. When none is found, this happens automatically:
+All ten effects also run without a sensor. When none is found, this happens automatically:
 
 | Effect | Without a sensor | Switch it on with a sensor |
 |---|---|---|
 | Tilt Fluid, Tilt Sand | Rocks by itself and turns over about once a minute | *Demo (no sensor)* |
 | Tilt Mercury | The same, and it bursts every 8 seconds (at normal speed) | *Demo (no sensor)* |
+| Tilt Gello | The same, and it gets a poke every 5 seconds (at normal speed) | *Demo (no sensor)* |
+| Tilt Window | The view moves by itself | *Demo (no sensor)* |
 | Tilt Maze, Tilt Holes | The ball finds the way to the goal by itself | *Demo (plays by itself)* |
+| Tilt Sketch | Draws flowers and stars and wipes them | *Demo (draws by itself)* |
 | Tilt Lava | The lamp stands upright | *Ignore tilt* |
 | Tilt Hourglass | The glass stands upright and, with *Turn by itself* on (the default), turns over when the sand has run through | - |
 
@@ -98,7 +101,9 @@ Colours: the palette colours the wax; **Default** gives dark red to yellow. *Liq
 
 <img src="../../images/motionmatrix/hourglass.gif" width="256" alt="Tilt Hourglass, preview">
 
-All the sand runs through the neck in the time that is set, whatever the frame rate. Turn the panel over and it runs back; turned over half way, it only needs the time for the sand that is already through. Lying flat or on its side the glass stands still. Up to about 15° crooked it keeps its time; leaning farther, some sand stays on the lower wall until the panel is upright again, as in a real one. When the last grain is through, the glass flashes three times.
+All the sand runs through the neck in the time that is set, whatever the frame rate. Lying flat or on its side the glass stands still. Up to about 15° crooked it keeps its time; leaning farther, some sand stays on the lower wall until the panel is upright again, as in a real one. When the last grain is through, the glass flashes three times.
+
+**Reset: turn the panel upside down**, like a real hourglass. When all the sand has run through, the timer starts again with the full time. Turned over earlier, the sand runs back and needs only the time for what is already through. *Fill again* starts from a full glass at any moment.
 
 | Control | Does |
 |---|---|
@@ -154,6 +159,89 @@ Silver drops roll to the side that is down and run together; drops that touch be
 
 Colours: palette **Default** is silver. Any other palette gives coloured metal, from its start in the shade to its end in the light, with white highlights. The light always comes from the side that is up.
 
+## Tilt Sketch
+
+<img src="../../images/motionmatrix/sketch.gif" width="256" alt="Tilt Sketch, preview">
+
+Tilt the panel and the ball rolls, leaving a line that runs through the colours of the palette. Shake the panel back and forth and the picture crumbles away; the ball stays where it is and the next drawing starts in another colour. It works best **lying flat in the hands and tilted a little**: on a panel that stands upright the ball rolls straight to the bottom. Tilts below about 5° do nothing, as in Tilt Maze, so on a table the picture stays.
+
+It also uses the **gyroscope** (see [IMU](#imu-accelerometer-and-gyroscope)):
+
+- **Turn a panel that lies flat**, like a plate on a table, and the ball stays behind, as a real one would: a quarter turn draws an arc of about 60 degrees around the middle, the other way round. With the ball in the middle nothing happens.
+- **A shake** is four pushes to and fro, each against the one before; it wipes after half a second to a second. A gentle one is enough (1 g, about 3 cm to and fro at 3 Hz), in any direction or from the wrists. Lifting or lowering the panel briskly, turning it over, steering fast, walking with it, a knock or putting it down wipes nothing (PC simulation with the real sensor code).
+- The tilt does not jump when the panel is pushed.
+
+Until the gyroscope knows its zero, a shake is three jolts in any direction. Then a very fast lift can wipe the drawing too, and a gentle shake does not.
+
+| Control | Does |
+|---|---|
+| Speed | Slow motion to double speed (middle = normal). Does not change what counts as a shake |
+| Line width | 1.5–8.5 pixels, default 3. Used from now on; what is drawn stays |
+| Tilt force | How fast the ball picks up speed |
+| Color change | How soon the line runs through the whole palette; 0 = one colour per drawing. By the way the ball rolls, not by time |
+| Demo (draws by itself) | Draws flowers and stars, shows each for 3 seconds and wipes it. Switching it on wipes the drawing. Also used automatically when no sensor is found |
+| Wipe now | Works like a button: every click, on or off, wipes the picture. A preset stores its position, so loading one can also do it |
+
+Colours: palette **Default** is a rainbow; another palette recolours at once also what is already drawn. *Ball* is the third colour slot (black = white). *Line* is the first slot and only matters with palettes that use it, such as **\* Color 1**. Colours that would be black or very dark are brightened. The drawing is not saved: it is gone after a restart or another effect. The number of drawings wiped is on the Info page.
+
+## Tilt Gello
+
+<img src="../../images/motionmatrix/gello.gif" width="256" alt="Tilt Gello, preview">
+
+A blob of coloured jelly. Every movement of the panel squeezes or stretches it, and then it trembles until it is still again. Tilt the panel a little and the blob leans over but keeps sticking to its place; from about 20–25° it starts to roll and slide. Turn the panel upside down and it stretches, comes off and falls to the other side. Lying flat it stays where it is and only wobbles. (Angles from the PC simulation.)
+
+It also uses the **gyroscope**. Turn a panel that lies flat, like a plate on a table, and the jelly is left behind, twists and is then carried along; when the panel stops, it swings on. A fast steady turn drives it to the edge. Tipping the panel is felt sooner and more gently than with the accelerometer alone. The gyroscope first needs its zero, see [IMU](#imu-accelerometer-and-gyroscope).
+
+| Control | Does |
+|---|---|
+| Speed | Slow motion to double speed (middle = normal). A gentle movement is still seen in slow motion |
+| Size | How large the blob is: about 17 to 51 pixels across at 64×64, default 34. It grows and shrinks at once |
+| Tilt force | How strongly it is pulled down; more also makes it flatter. 0 = floats, and only movements towards or away from you make it wobble |
+| Softness | Firm ball to very soft jelly that spreads out and leans far |
+| Wobble | How strongly it answers a movement and how long it goes on trembling; 0 = hardly at all |
+| Color by stretch | The colours shift where the jelly is stretched or squeezed. On by default |
+| Demo (no sensor) | Rocks by itself and gets a poke every 5 seconds at normal speed. Also used automatically when no sensor is found |
+| Poke now | Works like a button: every click, on or off, pokes the blob. A preset stores its position, so loading one can also do it |
+
+Colours: palette **Default** is a rainbow. The colours run across the blob and slowly wander on. *Jelly* is the first colour slot and only matters with palettes that use it, such as **\* Color 1**. Black places of a palette are filled with a blend of the colours next to them. The white highlight is on the side that is up.
+
+## Tilt Window
+
+<img src="../../images/motionmatrix/window.gif" width="256" alt="Tilt Window, preview">
+
+You look through the panel into a room with a chequered floor, a cube that floats in it and a window to the night at the back, or into a tunnel with glowing rings. Tilt the panel and you look past its edge, as with a real window: near things hardly move, far things move a lot. The perspective is worked out for one pair of eyes 30 cm in front of the middle of a panel of 32 × 32 cm (`EYE` in `window_core.h`: that distance divided by the short side of the panel).
+
+| Control | Does |
+|---|---|
+| Speed | How fast the cube turns and the tunnel comes towards you (middle = normal). The view follows the tilt at once at any speed |
+| Depth | How deep the room is, 0.5 to 4.5 times the short side of the panel; in the tunnel, how far one can see |
+| Tilt force | How much the view changes: middle = as with a real window, more = exaggerated, 0 = not at all |
+| Tiles | Size of the tiles, 2 to 10 along the short side |
+| Sway | How far the view sways by itself when nobody has tilted the panel for 4 seconds; 0 = it stands still |
+| Tunnel | On: the tunnel. Off: the room |
+| Demo (no sensor) | The view moves by itself. Also used automatically when no sensor is found |
+| Straighten now | Works like a button: the way the panel is held now is straight ahead from now on. A preset stores its position, so loading one can also do it |
+
+- **Straight ahead** is the way the panel was held when the effect started, so it works standing, leaning and lying flat. About 4 seconds after it is put down in another position, the view comes back to the middle. In the hands this takes longer: it starts about 5 to 7 seconds after a large tilt (30° or more), and a smaller one fades within about half a minute.
+- The floor is on the side that is down. When the panel is turned onto another side, the picture goes dark for a moment and comes back with the floor there.
+- It also uses the **gyroscope**: the view follows the hand at once, a push without a tilt moves it less, and turning an upright panel to the left or right works too, which the accelerometer cannot feel. After such a turn the view comes back by itself, because nothing tells the sensor where the front is. The gyroscope first needs its zero, see [IMU](#imu-accelerometer-and-gyroscope).
+- Colours: palette **Default** gives the built-in room, and a rainbow in the tunnel. Any other palette colours the walls, the floor and the cube. *Walls* is the first colour slot and only matters with palettes that use it.
+
+## IMU: accelerometer and gyroscope
+
+The QMI8658 on the board is a six-axis IMU (inertial measurement unit): an accelerometer and a gyroscope in one chip. All effects use both.
+
+| Effect | What the gyroscope adds |
+|---|---|
+| Tilt Fluid, Tilt Sand, Tilt Mercury | Turn a panel that lies flat like a plate: the water, sand or metal is left behind, flies outwards and runs in curves. On an upright panel this is weaker, because gravity is stronger there |
+| Tilt Maze, Tilt Holes, Tilt Sketch, Tilt Lava, Tilt Hourglass | "Down" stays steady: pushing or shaking the panel hardly looks like a tilt any more |
+| Tilt Sand, Tilt Lava, Tilt Hourglass, Tilt Mercury | A shake is felt in every direction, also to the side |
+| Tilt Gello, Tilt Window, Tilt Sketch | See their sections |
+
+- A gyroscope shows a few degrees per second even when it is still. The usermod finds this error by itself whenever the panel has not moved for a second (15 seconds while no Tilt effect runs), also later on, when it gets warm. **So put the panel down for a moment after switching it on.** Until then the effects work with the accelerometer alone and the Info page says *looks for its zero, keep the panel still*.
+- The Info page shows the rates in degrees per second. *clockwise* is as you see it from the front.
+- For the code of an effect: `turningFor(SEGMENT, demo)` gives the rates in rad/s about x (right), y (down) and z (into the panel), already turned and mirrored for the segment. They are 0 without a sensor, in Demo and before the zero is known. `gravityFor(..., true)` gives only which way is down, from both parts of the sensor; without `true` it also contains how the panel is pushed, which makes water slosh. `shakeNow()` is a shake in any direction.
+
 ## Orientation
 
 **If the water falls in the wrong direction:** hold the panel upright, open **Info** in the WLED app and press *Panel is upright now* (it takes the segment's Reverse and Transpose settings into account). If it then runs uphill to the left and right, tick `mirror` in Config → Usermods → TiltFluid. The starting orientation follows the axes printed on the board, for a board plugged straight into the back of the panel.
@@ -162,7 +250,7 @@ The Info page also shows the sensor reading and the time one step of the simulat
 
 ## Good to know
 
-- **Presets store the effect by number.** In WLED 16.1.0 the numbers are 142 (Fluid), 169 (Sand), 170 (Maze), 171 (Lava), 223 (Hourglass; it was 220 in 16.0.1, which is now Analog Clock, so save hourglass presets again after the update), 224 (Holes) and 225 (Mercury). They can change with another WLED version, and other firmware plays another effect for them.
+- **Presets store the effect by number.** In WLED 16.1.0 the numbers are 142 (Fluid), 169 (Sand), 170 (Maze), 171 (Lava), 223 (Hourglass; it was 220 in 16.0.1, which is now Analog Clock, so save hourglass presets again after the update), 224 (Holes), 225 (Mercury), 226 (Sketch), 227 (Gello) and 228 (Window). They can change with another WLED version, and other firmware plays another effect for them.
 - **I2C.** If the saved config has I2C pins -1/-1, the usermod starts the bus itself on the pins of the board (SDA 47, SCL 48 on the Waveshare), so -1/-1 does not switch I2C off in this build. The bus runs at 400 kHz. For other wiring set the I2C pins in WLED, or build with `-D TILT_FLUID_SDA=... -D TILT_FLUID_SCL=...`.
 - **When no Tilt effect runs,** the sensor is still read twice a second for the Info page, which always shows its reading and the calibration button.
 - **Hourglass size.** It needs a segment from 7x14 to 255x255 pixels; outside that range only a plain colour is shown.
@@ -173,10 +261,11 @@ The Info page also shows the sensor reading and the time one step of the simulat
 | File | What it is |
 |---|---|
 | `tilt_fluid.cpp` | Sensor, effects, settings, Info page |
-| `fluid_core.h`, `sand_core.h`, `maze_core.h`, `holes_core.h`, `lava_core.h`, `glass_core.h`, `mercury_core.h` | The simulations, without any WLED or Arduino code, so they also run on a PC. `holes_core.h` is built on `maze_core.h` |
+| `motion_core.h` | The IMU: directions of the panel, zero of the gyroscope, both parts of the sensor together, forces while the panel is turned |
+| `fluid_core.h`, `sand_core.h`, `maze_core.h`, `holes_core.h`, `lava_core.h`, `glass_core.h`, `mercury_core.h`, `sketch_core.h`, `gello_core.h`, `window_core.h` | The simulations, without any WLED or Arduino code, so they also run on a PC. `holes_core.h` is built on `maze_core.h`; `grid_core.h` has what the games share |
 | `test/` | PC tests and the preview generators. Example: `cd test && g++ -O2 -std=c++17 -pthread level.cpp -o /tmp/level && /tmp/level` |
 | `THIRD_PARTY.md` | Origin of the code and licences |
 
 ## Tested
 
-At 64x64 (two chained 64x32 panels) with the default sliders on the Waveshare board: Fluid 38-42 fps, the other six 43 fps. Mercury needs more time with more metal: 34 fps at the largest Amount, 24 fps with the highest Speed as well. The PC tests cover panel sizes from 2x2 to 255x255, extreme slider values, broken sensor input and memory errors (ASan, UBSan). Other boards and sensors have not been tried.
+At 64x64 (two chained 64x32 panels) with the default sliders on the Waveshare board: Fluid 34-42 fps, Window about 41 fps, the other effects 43 fps (Maze, Lava, Hourglass, Holes and Sketch were last measured before all effects used the gyroscope). Mercury needs more time with more metal: 34 fps at the largest Amount, 24 fps with the highest Speed as well. The PC tests cover panel sizes from 2x2 to 255x255, extreme slider values, broken sensor input and memory errors (ASan, UBSan). Other boards and sensors have not been tried.

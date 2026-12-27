@@ -1,6 +1,6 @@
 # WLED-MotionMatrix
 
-**Tilt it, shake it, turn it over.** [WLED](https://github.com/wled/WLED) for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix), with seven effects that follow the motion sensor on the board.
+**Tilt it, shake it, turn it over.** [WLED](https://github.com/wled/WLED) for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix), with ten effects driven by the IMU on the board: **accelerometer + gyroscope**.
 
 <table><tr>
 <td align="center" valign="top" width="33%"><img src="images/motionmatrix/fluid.gif" width="160" alt="Tilt Fluid"><br><b>Tilt Fluid</b><br>Water that pours, splashes and foams</td>
@@ -8,15 +8,21 @@
 <td align="center" valign="top" width="33%"><img src="images/motionmatrix/maze.gif" width="160" alt="Tilt Maze"><br><b>Tilt Maze</b><br>Roll the ball to the goal</td>
 </tr><tr>
 <td align="center" valign="top" width="33%"><img src="images/motionmatrix/lava.gif" width="160" alt="Tilt Lava"><br><b>Tilt Lava</b><br>The heater is always on the side that is down</td>
-<td align="center" valign="top" width="33%"><img src="images/motionmatrix/hourglass.gif" width="160" alt="Tilt Hourglass"><br><b>Tilt Hourglass</b><br>A timer from 10 seconds to 1 hour</td>
+<td align="center" valign="top" width="33%"><img src="images/motionmatrix/hourglass.gif" width="160" alt="Tilt Hourglass"><br><b>Tilt Hourglass</b><br>A timer from 10 seconds to 1 hour; turn it upside down to reset</td>
 <td align="center" valign="top" width="33%"><img src="images/motionmatrix/holes.gif" width="160" alt="Tilt Holes"><br><b>Tilt Holes</b><br>The wooden labyrinth game: mind the holes</td>
 </tr><tr>
 <td align="center" valign="top" width="33%"><img src="images/motionmatrix/mercury.gif" width="160" alt="Tilt Mercury"><br><b>Tilt Mercury</b><br>Silver drops that run together and burst when shaken</td>
+<td align="center" valign="top" width="33%"><img src="images/motionmatrix/sketch.gif" width="160" alt="Tilt Sketch"><br><b>Tilt Sketch</b><br>A ball draws a coloured line; shake to wipe it</td>
+<td align="center" valign="top" width="33%"><img src="images/motionmatrix/gello.gif" width="160" alt="Tilt Gello"><br><b>Tilt Gello</b><br>A blob of jelly that wobbles after every movement</td>
+</tr><tr>
+<td align="center" valign="top" width="33%"><img src="images/motionmatrix/window.gif" width="160" alt="Tilt Window"><br><b>Tilt Window</b><br>A 3D room or tunnel behind the panel</td>
 </tr></table>
 
 The pictures are rendered on a PC with the same code that runs on the panel.
 
-**No accelerometer? The effects work without one too.** In demo mode the water, the sand and the mercury rock by themselves, and the ball finds its own way through the maze and past the holes. The lava lamp and the hourglass run upright, and the hourglass turns itself over. This happens automatically when no sensor is found. With a sensor you can switch it on in the effect settings: *Demo* in Fluid, Sand, Maze, Holes and Mercury, *Ignore tilt* in Lava.
+**Accelerometer and gyroscope together.** The accelerometer knows which way is down, the gyroscope feels how the panel is turned. So water is left behind when you turn a flat panel like a plate, a push is not mistaken for a tilt, and the view into the 3D room follows your hand. Put the panel down for a moment after switching it on, so that the gyroscope finds its zero. [More about the IMU](usermods/tilt_fluid/readme.md#imu-accelerometer-and-gyroscope)
+
+**No IMU? The effects work without one too.** In demo mode the water, the sand, the mercury and the jelly rock by themselves, the ball finds its own way through the maze and past the holes, the drawing board draws, and the view into the room moves. The lava lamp and the hourglass run upright, and the hourglass turns itself over. This happens automatically when no sensor is found. With a sensor you can switch it on in the effect settings: *Ignore tilt* in Lava, *Demo* in all others except the hourglass.
 
 <!-- VIDEO: when the film is ready, put it here, for example:
 [![Watch the video](https://img.youtube.com/vi/VIDEO_ID/maxresdefault.jpg)](https://youtu.be/VIDEO_ID)
@@ -28,18 +34,18 @@ The pictures are rendered on a PC with the same code that runs on the panel.
 
 Everything WLED 16.1.0 does still works. This fork adds:
 
-- the usermod [`usermods/tilt_fluid`](usermods/tilt_fluid) with the seven effects and its own driver for the QMI8658 sensor,
+- the usermod [`usermods/tilt_fluid`](usermods/tilt_fluid) with the ten effects and its own driver for the QMI8658 IMU (accelerometer and gyroscope),
 - the build environment `waveshare_motionmatrix` in `platformio.ini`.
 
 The WLED core is unchanged. WLED's own readme is kept in [readme_wled.md](readme_wled.md).
 
 ## What you need
 
-- Waveshare ESP32-S3-RGB-Matrix (the QMI8658 sensor is on the board)
+- Waveshare ESP32-S3-RGB-Matrix (the QMI8658 IMU is on the board)
 - One or more HUB75 panels. Tested: one 64×32 panel, and two of them chained to 64×64
 - A 5 V supply that is strong enough for the panels. A weak one can show up as wrong colours
 
-At 64×64 the water runs at about 40 frames per second and the other six at 43, measured on one board with the default sliders.
+At 64×64 the water runs at 34 to 42 frames per second and the others at 41 to 43, measured on one board with the default sliders.
 
 ## Install
 

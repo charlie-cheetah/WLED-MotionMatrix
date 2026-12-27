@@ -22,8 +22,6 @@ class Board : public Maze {
   public:
     Board() { magic = 0x484F4C31; plump = 0.36f; posts = false; careful = true; vary = true; }
 
-    unsigned level() const { return hd->solved + 1; }
-
     // Holes on a level: always more than on the one before, until half of the cells have one.
     // The second limit is what the shortest way leaves free on a board without walls.
     static unsigned holesFor(unsigned level, int nx, int ny) {
@@ -35,8 +33,7 @@ class Board : public Maze {
 
     // A new game: level 1, with the ball where it is
     void again(float open) override {
-      hd->solved = 0;
-      hd->falls  = 0;
+      restart();
       Maze::again(open);
     }
 
@@ -50,8 +47,7 @@ class Board : public Maze {
       } else if (dropping) {
         toStart();
       } else if (hd->clock >= DROP_TIME + BACK_TIME) {
-        hd->phase = PLAY;
-        hd->clock = 0.0f;
+        enter(PLAY);
       }
     }
 
@@ -100,9 +96,8 @@ class Board : public Maze {
       if (!(cell[c] & HOLE)) return false;
       const float dx = hd->x - middleX(c % hd->nx), dy = hd->y - middleY(c / hd->nx);
       if (dx * dx + dy * dy >= holeRadius() * holeRadius()) return false;
-      hd->phase = FALL;
-      hd->clock = 0.0f;
-      if (hd->falls < 65535) hd->falls++;
+      enter(FALL);
+      lose();
       hd->u = hd->v = 0.0f;
       return true;
     }

@@ -20,6 +20,7 @@
 #include <stddef.h>
 #include <string.h>
 #include <math.h>
+#include "motion_core.h"
 
 #ifndef SAND_HOT
 #define SAND_HOT
@@ -31,6 +32,8 @@ constexpr uint32_t MAGIC     = 0x53414E31;
 constexpr float    MAX_SPEED = 220.0f;   // pixels/s
 constexpr int      MAX_SUB   = 8;        // moves of one pixel per frame
 constexpr float    STILL_G   = 0.12f;    // with less pull along the panel (lying flat) sand stays put
+constexpr float    FASTEST   = 5.0f;     // rad/s: turning the panel faster has no more effect
+constexpr float    HOLD      = 75.0f;    // pixels/s^2: a weaker push from turning does not move a grain that lies still
 constexpr uint16_t WALL      = 0xFFFF;   // in the map of the grains: nothing can go here
 constexpr float    V_UNIT    = 64.0f;    // stored speed units per pixel/s
 
@@ -41,6 +44,7 @@ struct Params {
   float grip;       // 0 = runs almost like water, 1 = stands up in steep heaps
   float jolt;       // strength of a shake in g, 0 = none
   bool  sortColors; // after a shake the colours slowly settle into layers again
+  float turn = 0.0f; // how fast the panel is turned clockwise, rad/s
 };
 
 class Sand {
@@ -58,6 +62,7 @@ class Sand {
       float    hue;          // colour of the next grain, 0..1
       float    mixed;        // seconds left for sorting the colours after a shake
       float    tiredX, tiredY, tiredGrip;   // gravity and grip for which the tired grains gave up
+      float    turned;       // how fast the panel was turned in the last step
     };
 
     static unsigned capacityFor(unsigned w, unsigned h, float maxFill) {
@@ -232,16 +237,28 @@ class Sand {
       const float stay = 1.0f - (pulled ? 0.6f : 8.0f) * dt;   // rubbing on the panel
       const float keep = stay > 0.0f ? stay : 0.0f;
 
+      const tiltmotion::Swirl swirl(hd->turned, p.turn, g, dt, FASTEST, hd->w, hd->h);
+      swirls = swirl.any();
+      const float hold = HOLD * dt;
+
       // fast grains move several times, so that nobody jumps over a pixel
       float fastest = 0.0f;
       float tx, ty;
       for (unsigned k = 0; k < n; k++) {
         const unsigned i = order[k];
+        const float x = px[i] * (1.0f / 256.0f), y = py[i] * (1.0f / 256.0f);
+        if (rest[i] && swirls) {
+          float du = 0.0f, dv = 0.0f;
+          swirl.add(x, y, du, dv);
+          if (du * du + dv * dv > hold * hold) rest[i] = 0;
+        }
         if (rest[i]) {
           if (!pulled || !(lostSupport(i) || findWay(px[i] >> 8, py[i] >> 8, dirs[0], start, tx, ty, rest[i] == 2))) continue;
           rest[i] = 0;
         }
-        float u = (vx[i] / V_UNIT + ax * dt) * keep, v = (vy[i] / V_UNIT + ay * dt) * keep;
+        float u = vx[i] / V_UNIT, v = vy[i] / V_UNIT;
+        if (swirls) swirl.add(x, y, u, v);
+        u = (u + ax * dt) * keep; v = (v + ay * dt) * keep;
         limit(u, v);
         vx[i] = int16_t(u * V_UNIT); vy[i] = int16_t(v * V_UNIT);
         const float s = fabsf(u) > fabsf(v) ? fabsf(u) : fabsf(v);
@@ -268,6 +285,7 @@ class Sand {
     uint16_t *occ, *order, *bucket;
     Dir dirs[2][16];        // steepest first; [1] has the pairs that are equally steep swapped
     float downX = 0.0f, downY = 1.0f;
+    bool  swirls = false;             // the panel is being turned
     float crawl = 60.0f;              // slowest slide, pixels/s
     float start = 0.5f, go = 0.35f;   // sine of the slope that sets sand moving, and of the one that stops it
 
@@ -485,7 +503,7 @@ class Sand {
         const float hu = vx[hit] / V_UNIT, hv = vy[hit] / V_UNIT;
         vx[i] = int16_t((u * 0.3f + hu * 0.7f) * V_UNIT);
         vy[i] = int16_t((v * 0.3f + hv * 0.7f) * V_UNIT);
-        if (pulled && u * u + v * v > 25.0f) return;
+        if ((pulled || swirls) && u * u + v * v > 25.0f) return;
       } else if (hit >= 0) {
         // a hit loosens the grain below, so that an avalanche grows deeper than one grain
         if (u * u + v * v > 400.0f && (bits() & 1)) {

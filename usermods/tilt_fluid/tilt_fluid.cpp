@@ -1,10 +1,14 @@
 #include "wled.h"
 
 /*
- * Seven 2D effects that follow an accelerometer (QMI8658): Tilt Fluid, water made of particles,
+ * Ten 2D effects that follow a motion sensor (QMI8658): Tilt Fluid, water made of particles,
  * Tilt Sand, coloured sand that piles up and slides, Tilt Maze, a ball in a maze,
  * Tilt Lava, a lava lamp, Tilt Hourglass, a timer, Tilt Holes, a wooden board with holes
- * that the ball can fall into, and Tilt Mercury, silver drops that run together and burst when shaken.
+ * that the ball can fall into, Tilt Mercury, silver drops that run together and burst when
+ * shaken, Tilt Sketch, a ball that draws a coloured line until a shake wipes it,
+ * Tilt Gello, a blob of jelly that wobbles after every movement, and Tilt Window, a room or
+ * a tunnel behind the panel, whose perspective changes with the tilt. All of them use the
+ * accelerometer and the gyroscope.
  * Made for the Waveshare ESP32-S3-RGB-Matrix; see readme.md.
  */
 
@@ -16,13 +20,19 @@
 #define SAND_HOT FLUID_HOT
 #define LAVA_HOT FLUID_HOT
 #define MERCURY_HOT FLUID_HOT
+#define GELLO_HOT FLUID_HOT
+#define WINDOW_HOT FLUID_HOT
+#include "motion_core.h"
 #include "fluid_core.h"
 #include "sand_core.h"
 #include "maze_core.h"
-#include "mercury_core.h"
 #include "holes_core.h"
 #include "lava_core.h"
 #include "glass_core.h"
+#include "mercury_core.h"
+#include "sketch_core.h"
+#include "gello_core.h"
+#include "window_core.h"
 
 #ifndef TILT_FLUID_SDA
   #ifdef I2CSDAPIN
@@ -44,14 +54,16 @@ namespace {
 constexpr float MAX_FILL       = 0.6f;     // largest share of the screen that water or sand can take
 constexpr float GRAVITY        = 200.0f;   // cells/s^2 for 1 g on a 64x64 matrix
 constexpr float SAND_GRAVITY   = 250.0f;   // pixels/s^2 for 1 g on a panel 64 pixels long
+constexpr float GELLO_GRAVITY  = 500.0f;   // pixels/s^2 for 1 g on a panel 64 pixels long
 constexpr float MERCURY_GRAVITY = 100.0f;  // pixels/s^2 for 1 g on a panel 64 pixels long
 constexpr float MERCURY_CHEAP_MS = 7.0f;   // up to this time per frame there is room for more steps
 constexpr float SHAKE_G        = 0.45f;    // how far the reading must be from 1 g to count as a shake
+constexpr float PUSH_G         = 0.6f;     // the same for a push in any direction, known with the gyroscope
 constexpr float STEP_BUDGET_MS = 10.0f;    // two steps per frame if both fit in this
 constexpr unsigned long WORK_AREA_TIMEOUT = 5000;   // ms after the last use
 
 // ---------------------------------------------------------------------------------------
-// QMI8658 accelerometer. Wire has no lock in this framework build, so everything that
+// QMI8658 accelerometer and gyroscope. Wire has no lock in this framework build, so everything that
 // talks to the sensor is called from the main loop only.
 // ---------------------------------------------------------------------------------------
 class Qmi8658 {
@@ -59,7 +71,9 @@ class Qmi8658 {
     enum class State : uint8_t { NoBus, Searching, Resetting, Starting, Running };
 
     volatile State state = State::NoBus;
-    float x = 0.0f, y = 0.0f, z = 0.0f;   // smoothed reading in g, chip axes
+    float x = 0.0f, y = 0.0f, z = 0.0f;   // smoothed reading of the accelerometer in g, chip axes
+    tiltmotion::Gyro gyro;                // how it is being turned, chip axes
+    tiltmotion::Down down;                // which way is down, from both, chip axes
     uint8_t address = 0;
 
     void begin() { state = State::Searching; _last = millis(); _wait = 0; }
@@ -96,9 +110,13 @@ class Qmi8658 {
           if (_retry < 300000) _retry *= 2;
           break;
         case State::Resetting: {
-          // CTRL1: address auto-increment, little endian. CTRL2: +-4 g at 250 Hz.
-          // CTRL5: 33 Hz low pass. CTRL7: accelerometer on, gyroscope off.
-          const bool ok = write(0x02, 0x40) && write(0x03, 0x15) && write(0x06, 0x07) && write(0x08, 0x01);
+          // CTRL1: address auto-increment, little endian. CTRL2: +-4 g. CTRL3: +-1024 degrees per second.
+          // Both at 224 Hz, CTRL5: 30 Hz low pass for both. CTRL7: accelerometer and gyroscope on.
+          const bool ok = write(0x02, 0x40) && write(0x03, 0x15) && write(0x04, 0x65) && write(0x06, 0x77) && write(0x08, 0x03);
+          gyro.reset();
+          down.reset();
+          _started  = now;
+          _gyroUp   = false;
           state = ok ? State::Starting : State::Searching;
           _wait = ok ? 40 : 1000;
           _errors = 0;
@@ -107,16 +125,22 @@ class Qmi8658 {
         case State::Starting:
         case State::Running: {
           _wait = needed ? 8 : 500;
-          uint8_t b[6];
-          if (!read(0x35, b, 6)) {
+          uint8_t b[12];   // accelerometer x, y, z, gyroscope x, y, z
+          if (!read(0x35, b, 12)) {
             if (++_errors > 5) { state = State::Searching; _wait = 1000; }
             return;
           }
           _errors = 0;
-          const float nx = int16_t(b[0] | (b[1] << 8)) * (1.0f / 8192.0f);
-          const float ny = int16_t(b[2] | (b[3] << 8)) * (1.0f / 8192.0f);
-          const float nz = int16_t(b[4] | (b[5] << 8)) * (1.0f / 8192.0f);
-          if (state == State::Starting || age > 100) {   // nothing recent to smooth with
+          float acc[3], rate[3];
+          for (unsigned i = 0; i < 3; i++) {
+            acc[i]  = int16_t(b[2 * i] | (b[2 * i + 1] << 8)) * (1.0f / 8192.0f);
+            rate[i] = int16_t(b[2 * i + 6] | (b[2 * i + 7] << 8)) * (1.0f / 32.0f);
+          }
+          const float nx = acc[0], ny = acc[1], nz = acc[2];
+          const bool gap = state == State::Starting || age > 100;   // nothing recent to smooth with
+          if (now - _started >= 300) _gyroUp = true;   // it needs a moment to get going. Kept, because the clock starts over after 49 days
+          if (_gyroUp) gyro.feed(rate, acc, now, gap);
+          if (gap) {
             x = nx; y = ny; z = nz;
             state = State::Running;
           } else {
@@ -124,6 +148,8 @@ class Qmi8658 {
             y += (ny - y) * 0.4f;
             z += (nz - z) * 0.4f;
           }
+          const float smooth[3] = { x, y, z };
+          down.feed(rate, smooth, gyro, age * 0.001f, gap);
           break;
         }
         default: break;
@@ -131,9 +157,9 @@ class Qmi8658 {
     }
 
   private:
-    unsigned long _last = 0, _wait = 0, _retry = 5000;
+    unsigned long _last = 0, _wait = 0, _retry = 5000, _started = 0;
     uint8_t _errors = 0;
-    bool    _needed = false;
+    bool    _needed = false, _gyroUp = false;
 
     bool write(uint8_t reg, uint8_t value) {
       Wire.beginTransmission(address);
@@ -166,9 +192,9 @@ uint8_t *inkMem      = nullptr;
 size_t   gridSize = 0, inkSize = 0;
 
 // for the info page
-enum class Shown : uint8_t { Water, Sand, Maze, Lava, Glass, Holes, Mercury };
+enum class Shown : uint8_t { Water, Sand, Maze, Lava, Glass, Holes, Mercury, Sketch, Gello, Window };
 volatile Shown    shown          = Shown::Water;
-volatile uint16_t shownParticles = 0;        // mazes solved for the maze, the level for the holes
+volatile uint16_t shownParticles = 0;        // mazes solved for the maze, the level for the holes, drawings wiped for the sketch, 1 for the tunnel
 volatile uint8_t  shownSteps     = 0;
 volatile float    shownStepMs    = 0.0f;
 volatile uint16_t shownSeconds   = 0;        // of the hourglass: set, and left
@@ -183,15 +209,7 @@ const uint16_t GLASS_SECONDS[] = { 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 30
 volatile uint8_t rotation = 0;    // extra quarter turns clockwise
 volatile bool    mirrored = false;
 
-// Turns a chip reading into gravity on the panel: x right, y down, in g.
-// The sensor shows the reaction to gravity, so its sign is flipped here. By the axes printed
-// on the board, with the board plugged into the panel, chip +X is up and chip +Y is right.
-void toPanel(float ax, float ay, uint8_t turns, bool mirror, float &gx, float &gy) {
-  float x = -ay, y = ax;
-  for (uint8_t i = turns & 3; i > 0; i--) { const float t = x; x = -y; y = t; }
-  gx = mirror ? -x : x;
-  gy = y;
-}
+using tiltmotion::toPanel;
 
 // WLED flips the finished picture of a segment, so gravity has to be flipped the other way around
 void toSegment(const Segment &seg, float &gx, float &gy) {
@@ -200,10 +218,12 @@ void toSegment(const Segment &seg, float &gx, float &gy) {
   if (seg.reverse_y) gy = -gy;
 }
 
-// Gravity for the picture of a segment, in g
-void gravityFor(const Segment &seg, bool demo, unsigned long now, float &gx, float &gy) {
+// Gravity for the picture of a segment, in g. steady: only which way is down, for a ball or a lamp. Otherwise it also
+// contains how the panel is pushed around, which makes water slosh
+void gravityFor(const Segment &seg, bool demo, unsigned long now, float &gx, float &gy, bool steady = false) {
   if (sensor.state == Qmi8658::State::Running && !demo) {
-    toPanel(sensor.x, sensor.y, rotation, mirrored, gx, gy);
+    if (steady) toPanel(sensor.down.x, sensor.down.y, rotation, mirrored, gx, gy);
+    else        toPanel(sensor.x, sensor.y, rotation, mirrored, gx, gy);
   } else {
     // no sensor: rock slowly, and turn over about once a minute
     const float t = (now % 60000) * 0.001f;
@@ -215,10 +235,28 @@ void gravityFor(const Segment &seg, bool demo, unsigned long now, float &gx, flo
   toSegment(seg, gx, gy);
 }
 
+// How the panel is being turned, in the directions of the picture of a segment, in rad/s. All 0 without a sensor, in the
+// demo, and until the gyroscope knows its zero, which takes a second in which the panel is not moved
+tiltmotion::Turning turningFor(const Segment &seg, bool demo) {
+  tiltmotion::Turning t;
+  if (sensor.state != Qmi8658::State::Running || demo) return t;
+  t = tiltmotion::turningOnPanel(sensor.gyro.x, sensor.gyro.y, sensor.gyro.z, rotation, mirrored);
+  if (seg.transpose) t.transpose();   // in the same order as toSegment()
+  if (seg.reverse)   t.flipX();
+  if (seg.reverse_y) t.flipY();
+  return t;
+}
+
 // How hard the panel is shaken, in g. Turning it keeps the reading at 1 g, shaking does not
 float joltNow() {
   if (sensor.state != Qmi8658::State::Running) return 0.0f;
   return max(0.0f, fabsf(sqrtf(sensor.x * sensor.x + sensor.y * sensor.y + sensor.z * sensor.z) - 1.0f) - SHAKE_G);
+}
+
+// The same, but with the gyroscope it also feels a shake to the side, which hardly changes the size of the reading
+float shakeNow() {
+  if (sensor.state != Qmi8658::State::Running) return 0.0f;
+  return max(joltNow(), sensor.down.push() - PUSH_G);
 }
 
 // The Speed slider: slow motion to double speed
@@ -264,6 +302,9 @@ uint32_t wallColor(uint32_t c, uint32_t instead, unsigned least = 90) {
   if (m < 8)      return instead;
   return RGBW32(R(c) * least / m, G(c) * least / m, B(c) * least / m, 0);
 }
+
+// A rainbow. Used by the line of the sketch, by the jelly and by the tunnel while the palette is "Default".
+uint32_t sketchColor(unsigned i) { return hsv2rgb(CHSV32(uint8_t(i), 255, 255)).color32 & 0x00FFFFFF; }
 
 // Night blue, sea green, sand, ochre, brick, wine. Used by the sand while the palette is "Default".
 uint32_t sandColor(unsigned i) {
@@ -334,6 +375,8 @@ static void mode_tilt_fluid(void) {
   p.drag       = 6.0f * thick * thick;
   p.foamGain   = SEGMENT.custom3 * 0.12f;
   p.iterations = 15;
+  p.turn       = turningFor(SEGMENT, SEGMENT.check2).z;
+  p.tilt       = sqrtf(gx * gx + gy * gy);
 
   const unsigned long t0 = micros();
   for (unsigned i = 0; i < steps; i++) fluid.step(p);
@@ -410,8 +453,9 @@ static void mode_tilt_sand(void) {
   p.dt         = frameTime(now, hd.lastMs, SEGMENT.speed);
   p.pull       = SAND_GRAVITY * max(w, h) / 64.0f * SEGMENT.custom1 / 128.0f;
   p.grip       = SEGMENT.custom2 / 255.0f;
-  p.jolt       = SEGMENT.check2 ? 0.0f : joltNow();
+  p.jolt       = SEGMENT.check2 ? 0.0f : shakeNow();
   p.sortColors = SEGMENT.check1;
+  p.turn       = turningFor(SEGMENT, SEGMENT.check2).z;
   sand.adjustCount(max(1.0f, w * h * (0.05f + (MAX_FILL - 0.05f) * SEGMENT.intensity / 255.0f)), p.dt);
   sand.step(p);
   const float ms = (micros() - t0) * 0.001f;
@@ -437,12 +481,15 @@ static const char _data_FX_MODE_TILT_SAND[] PROGMEM =
   "Tilt Sand@!,Fill,Tilt force,Grip,Layers,Sort after shake,Demo (no sensor),Pour again;;!;2;sx=128,ix=138,c1=128,c2=128,c3=8,o1=1";   // no pal: a palette chosen before stays
 
 
-// What Tilt Maze and Tilt Holes have in common: the state, the controls and one step of the game.
+// What Tilt Maze, Tilt Holes, Tilt Sketch and Tilt Window have in common: the state, the controls and one step of the game.
+// size: of a cell, as the game counts it. next: what it wants to know for its next board.
+// steady: it only wants to know which way is down, not how the panel is pushed
 // Returns false if there is nothing to draw
-static bool playMaze(tiltmaze::Maze &maze) {
+template<class Game, class Params>
+static bool playGame(Game &game, Params &p, int size, float next, bool steady = true) {
   const unsigned w = SEG_W, h = SEG_H;
-  const size_t need = strip.isMatrix && SEGMENT.is2D() ? tiltmaze::Maze::stateSize(w, h) : 0;
-  if (need == 0) { SEGMENT.fill(SEGCOLOR(0)); return false; }   // no matrix, or one too small for a maze
+  const size_t need = strip.isMatrix && SEGMENT.is2D() ? Game::stateSize(w, h) : 0;
+  if (need == 0) { SEGMENT.fill(SEGCOLOR(0)); return false; }   // no matrix, or one too small for the game
   lastUse  = millis();
   everUsed = true;
   if (!SEGENV.allocateData(need)) {
@@ -453,26 +500,35 @@ static bool playMaze(tiltmaze::Maze &maze) {
 
   const unsigned long t0 = micros();
   const unsigned long now = millis();
-  tiltmaze::Params p;
-  p.force  = 0.15f + 0.85f * SEGMENT.custom1 / 128.0f;
-  p.bounce = 0.85f * SEGMENT.custom2 / 255.0f;
-  p.loops  = SEGMENT.custom3 / 31.0f;
-  const bool fresh = maze.attach(SEGENV.data, w, h, tiltmaze::MIN_CORRIDOR + SEGMENT.intensity * 7 / 256, p.loops, hw_random());
-  tiltmaze::Maze::Header &hd = *maze.hd;
+  const bool fresh = game.attach(SEGENV.data, w, h, size, next, hw_random());
+  auto &hd = *game.hd;
   if (fresh) hd.lastMs = now - FRAMETIME;
-  // "New maze" and "New game" work like a button: every change of the checkbox gives another one
-  else if (hd.again != SEGMENT.check3) maze.again(p.loops);
+  // "New maze", "New game", "Wipe now" and "Straighten now" work like a button: every change of the checkbox gives another one
+  else if (hd.again != SEGMENT.check3) game.again(next);
   hd.again = SEGMENT.check3;
 
-  // without a sensor the ball finds the way by itself
-  if (SEGMENT.check2 || sensor.state != Qmi8658::State::Running) maze.autopilot(p.gx, p.gy, p.force);
-  else gravityFor(SEGMENT, false, now, p.gx, p.gy);
+  // without a sensor the game plays by itself, but not when only a few readings fail
+  static unsigned long seen = 0;
+  const bool tilt = sensor.state == Qmi8658::State::Running;
+  if (tilt) seen = now | 1;
+  if (SEGMENT.check2 || (!tilt && (!seen || now - seen > 3000))) game.autopilot(p);
+  else if (tilt) gravityFor(SEGMENT, false, now, p.gx, p.gy, steady);
+  else           p.gx = p.gy = 0.0f;
   p.dt = frameTime(now, hd.lastMs, SEGMENT.speed);
-  maze.step(p);
+  game.step(p);
   const float ms = (micros() - t0) * 0.001f;
   hd.stepMs = fresh ? ms : hd.stepMs + (ms - hd.stepMs) * 0.05f;
   shownStepMs = hd.stepMs;
   return true;
+}
+
+// The two games with a ball have the same sliders
+static bool playMaze(tiltmaze::Maze &maze) {
+  tiltmaze::Params p;
+  p.force  = 0.15f + 0.85f * SEGMENT.custom1 / 128.0f;
+  p.bounce = 0.85f * SEGMENT.custom2 / 255.0f;
+  p.loops  = SEGMENT.custom3 / 31.0f;
+  return playGame(maze, p, tiltmaze::MIN_CORRIDOR + SEGMENT.intensity * 7 / 256, p.loops);
 }
 
 // The goal pulses, green if no colour is set
@@ -481,8 +537,8 @@ static uint32_t goalColor() {
 }
 
 // A rainbow for the winner (color_wheel() would follow the palette), a white ring brings the next maze
-static uint32_t ringColor(const tiltmaze::Maze &maze, unsigned x, unsigned y) {
-  return maze.hd->phase == tiltmaze::WON ? (hsv2rgb(CHSV32(uint8_t((x + y) * 6 + millis() / 4), 255, 255)).color32 & 0x00FFFFFF) : uint32_t(WHITE);
+static uint32_t ringColor(bool won, unsigned x, unsigned y) {
+  return won ? (hsv2rgb(CHSV32(uint8_t((x + y) * 6 + millis() / 4), 255, 255)).color32 & 0x00FFFFFF) : uint32_t(WHITE);
 }
 
 // Sliders: Speed, Corridor width, Tilt force, Bounce, Loops. Checkboxes: Trail, Demo, New maze.
@@ -511,7 +567,7 @@ static void mode_tilt_maze(void) {
         else if (walls && SEGMENT.check1 && maze.trailAt(x, y)) c = trail;
         if (const uint8_t cover = maze.ballAt(x, y)) c = color_blend(c, ball, cover);
       }
-      if (ring) c = color_blend(c, ringColor(maze, x, y), ring);
+      if (ring) c = color_blend(c, ringColor(maze.hd->phase == tiltmaze::WON, x, y), ring);
       SEGMENT.setPixelColorXY(int(x), int(y), c);
     }
 }
@@ -550,7 +606,7 @@ static void mode_tilt_holes(void) {
         // a steel ball, with a shadow to stand out from the walls
         if (const uint8_t cover = board.ballAt(x, y, 1.0f)) c = color_blend(color_blend(c, BLACK, cover), WHITE, board.ballAt(x, y));
       }
-      if (ring) c = color_blend(c, ringColor(board, x, y), ring);
+      if (ring) c = color_blend(c, ringColor(board.hd->phase == tiltmaze::WON, x, y), ring);
       SEGMENT.setPixelColorXY(int(x), int(y), c);
     }
 }
@@ -581,9 +637,9 @@ static void mode_tilt_lava(void) {
   const bool tilt = !SEGMENT.check2 && sensor.state == Qmi8658::State::Running;
   tiltlava::Params p;
   p.gx = 0.0f; p.gy = 1.0f;
-  if (tilt) gravityFor(SEGMENT, false, now, p.gx, p.gy);
+  if (tilt) gravityFor(SEGMENT, false, now, p.gx, p.gy, true);
   p.dt    = frameTime(now, hd.lastMs, SEGMENT.speed);
-  p.jolt  = tilt ? joltNow() : 0.0f;
+  p.jolt  = tilt ? shakeNow() : 0.0f;
   p.blobs = 1 + SEGMENT.intensity * tiltlava::MAX_BLOBS / 256;
   p.size  = 0.05f + 0.2f * SEGMENT.custom1 / 255.0f;
   lava.step(p);
@@ -657,10 +713,10 @@ static void mode_tilt_hourglass(void) {
   }
   tiltglass::Params p;
   p.gx = 0.0f; p.gy = 1.0f;   // without a sensor it stands upright
-  if (tilt) gravityFor(SEGMENT, false, now, p.gx, p.gy);
+  if (tilt) gravityFor(SEGMENT, false, now, p.gx, p.gy, true);
   p.dt         = (now - hd.lastMs) * 0.001f;   // real time, this is a clock
   hd.lastMs    = now;
-  p.jolt       = tilt ? joltNow() : 0.0f;
+  p.jolt       = tilt ? shakeNow() : 0.0f;
   p.pull       = SAND_GRAVITY * h / 64.0f * (SEGMENT.custom1 < 128 ? 0.7f + 0.3f * SEGMENT.custom1 / 128.0f : 0.25f + 0.75f * SEGMENT.custom1 / 128.0f);   // slower sand would be late at the neck
   p.seconds    = GLASS_SECONDS[SEGMENT.speed * (sizeof(GLASS_SECONDS) / sizeof(GLASS_SECONDS[0])) >> 8];
   p.amount     = SEGMENT.intensity / 255.0f;
@@ -746,7 +802,8 @@ static void mode_tilt_mercury(void) {
   // get a second step, that would make the next one late too, and the effect would stay slow
   if (hd.stepMs > MERCURY_CHEAP_MS) p.dt = min(p.dt, tiltmercury::MAX_DT * (SEGMENT.speed > 128 ? 2 : 1));
   p.force  = MERCURY_GRAVITY * max(w, h) / 64.0f * SEGMENT.custom1 / 128.0f;
-  p.jolt   = demo ? 0.0f : joltNow();
+  p.jolt   = demo ? 0.0f : shakeNow();
+  p.turn   = turningFor(SEGMENT, demo).z;
   p.splash = SEGMENT.custom2 / 128.0f;
   p.drip   = SEGMENT.custom3 * 0.1f;
   // nobody shakes the demo, so it does that itself
@@ -777,13 +834,194 @@ static const char _data_FX_MODE_TILT_MERCURY[] PROGMEM =
   "Tilt Mercury@!,Amount,Tilt force,Splash,Drops,,Demo (no sensor),Splash now;;!;2;sx=128,ix=92,c1=128,c2=128,c3=12,pal=0";
 
 
+// Sliders: Speed, Line width, Tilt force, Color change. Checkboxes: Demo, Wipe now.
+static void mode_tilt_sketch(void) {
+  tiltsketch::Sketch sketch;
+  tiltsketch::Params p;
+  const float change = SEGMENT.custom2 / 255.0f;
+  p.speed  = speedFactor(SEGMENT.speed);
+  p.force  = 0.15f + 0.85f * SEGMENT.custom1 / 128.0f;
+  p.change = 3.0f * change * change;
+  p.jolt   = SEGMENT.check2 ? 0.0f : joltNow();
+  p.feels  = !SEGMENT.check2 && sensor.state == Qmi8658::State::Running && sensor.down.ready();
+  if (p.feels) {
+    p.turn    = turningFor(SEGMENT, false).z;
+    p.push[0] = sensor.down.pushX; p.push[1] = sensor.down.pushY; p.push[2] = sensor.down.pushZ;
+  }
+  if (!playGame(sketch, p, 15 + SEGMENT.intensity * 70 / 255, 0.0f)) return;   // 1.5 to 8.5 pixels
+  const unsigned w = SEG_W, h = SEG_H;
+  shown          = Shown::Sketch;
+  shownParticles = sketch.hd->solved;
+
+  // the line runs through the palette again and again, so its end blends into its start
+  uint32_t lut[256];
+  for (unsigned i = 0; i < 256; i++) lut[i] = SEGMENT.palette == 0 ? sketchColor(i) : wallColor(ColorFromPalette(SEGPALETTE, i, 255, LINEARBLEND), sketchColor(i), 110);
+  const uint32_t ball = SEGCOLOR(2) ? SEGCOLOR(2) : uint32_t(WHITE);
+  for (unsigned y = 0; y < h; y++)
+    for (unsigned x = 0; x < w; x++) {
+      uint32_t c = BLACK;
+      uint8_t place;
+      if (const uint8_t line = sketch.lineAt(x, y, place)) c = line == 255 ? lut[place] : color_fade(lut[place], line);
+      // with a shadow, to stand out from the line
+      if (const uint8_t cover = sketch.ballAt(x, y, 1.0f)) c = color_blend(color_blend(c, BLACK, cover), ball, sketch.ballAt(x, y));
+      SEGMENT.setPixelColorXY(int(x), int(y), c);
+    }
+}
+static const char _data_FX_MODE_TILT_SKETCH[] PROGMEM =
+  "Tilt Sketch@!,Line width,Tilt force,Color change,,,Demo (draws by itself),Wipe now;Line,,Ball;!;2;sx=128,ix=55,c1=128,c2=93,pal=0";
+
+
+// The palette without its black places, for the jelly and the window, where parts of the picture would be missing: each one becomes a blend of the
+// colours before and after it. A rainbow if the palette is "Default" or all black
+static void jellyColors(uint32_t *lut) {
+  auto dark = [](uint32_t c) { return max(R(c), max(G(c), B(c))) < 8; };
+  int first = -1;   // an entry that is not black
+  if (SEGMENT.palette != 0) for (int i = 0; i < 256; i++) {
+    lut[i] = ColorFromPalette(SEGPALETTE, i, 255, LINEARBLEND);
+    if (first < 0 && !dark(lut[i])) first = i;
+  }
+  if (first < 0) { for (unsigned i = 0; i < 256; i++) lut[i] = sketchColor(i); return; }
+  for (unsigned i = 0; i < 256; i++) if (!dark(lut[i])) lut[i] = wallColor(lut[i], lut[i], 110);
+  // once around, because the end of the palette runs into its start
+  for (int i = first + 1; i < first + 256; i++) {
+    if (!dark(lut[i & 255])) continue;
+    int end = i;
+    while (dark(lut[end & 255])) end++;   // stops at the latest at the first one
+    const uint32_t from = lut[(i - 1) & 255], to = lut[end & 255];
+    for (int k = i; k < end; k++) lut[k & 255] = color_blend(from, to, uint8_t((k - i + 1) * 255 / (end - i + 1)));
+    i = end;
+  }
+}
+
+// Sliders: Speed, Size, Tilt force, Softness, Wobble. Checkboxes: Color by stretch, Demo, Poke now.
+static void mode_tilt_gello(void) {
+  if (!strip.isMatrix || !SEGMENT.is2D()) { SEGMENT.fill(SEGCOLOR(0)); return; }
+  const unsigned w = SEG_W, h = SEG_H;
+  lastUse  = lastAreaUse = millis();
+  everUsed = true;
+  if (!SEGENV.allocateData(tiltgello::Gello::stateSize()) || !ensure(gridMem, gridSize, tiltgello::Gello::workSize(w, h))) {
+    errorFlag = ERR_NORAM;
+    SEGMENT.fill(SEGCOLOR(0));
+    return;
+  }
+
+  const unsigned long t0 = micros();
+  const unsigned long now = millis();
+  tiltgello::Params p;
+  p.radius = tiltgello::Gello::radiusFor(w, h, SEGMENT.intensity / 255.0f);
+  tiltgello::Gello jelly;
+  const bool fresh = jelly.attach(SEGENV.data, gridMem, w, h, p.radius, hw_random());
+  tiltgello::Gello::Header &hd = *jelly.hd;
+  if (fresh) hd.lastMs = now - FRAMETIME;
+  // "Poke now" works like a button: every change of the checkbox is a poke
+  else if (hd.again != SEGMENT.check3) jelly.poke();
+  hd.again = SEGMENT.check3;
+
+  const bool demo = SEGMENT.check2 || sensor.state != Qmi8658::State::Running;
+  gravityFor(SEGMENT, demo, now, p.gx, p.gy);
+  p.gz     = demo ? 0.0f : sensor.z;
+  const tiltmotion::Turning turning = turningFor(SEGMENT, demo);
+  p.wx     = turning.x; p.wy = turning.y; p.wz = turning.z;
+  p.dt     = frameTime(now, hd.lastMs, SEGMENT.speed);
+  p.real   = p.dt / speedFactor(SEGMENT.speed);
+  p.force  = GELLO_GRAVITY * max(w, h) / 64.0f * SEGMENT.custom1 / 128.0f;
+  p.soft   = SEGMENT.custom2 / 255.0f;
+  p.wobble = SEGMENT.custom3 / 31.0f;
+  // nobody touches the demo, so it pokes itself
+  if (!demo || fresh) hd.nextShow = 5.0f;
+  else if ((hd.nextShow -= p.dt) <= 0.0f) { hd.nextShow = 5.0f; jelly.poke(); }
+  jelly.step(p);
+  jelly.render(SEGMENT.check1);
+
+  // the colours run through the palette again and again, so its end blends into its start
+  uint32_t lut[256];
+  jellyColors(lut);
+  const tiltgello::Gello::Pixel *px = jelly.pixel;
+  for (unsigned y = 0; y < h; y++)
+    for (unsigned x = 0; x < w; x++, px++) {
+      uint32_t c = BLACK;
+      if (px->cover) {
+        c = color_fade(lut[px->hue], px->light);
+        if (px->shine)       c = color_blend(c, WHITE, px->shine);
+        if (px->cover < 255) c = color_fade(c, px->cover);
+      }
+      SEGMENT.setPixelColorXY(int(x), int(y), c);
+    }
+  const float ms = (micros() - t0) * 0.001f;
+  hd.stepMs = fresh ? ms : hd.stepMs + (ms - hd.stepMs) * 0.05f;
+  shown       = Shown::Gello;
+  shownStepMs = hd.stepMs;
+}
+static const char _data_FX_MODE_TILT_GELLO[] PROGMEM =
+  "Tilt Gello@!,Size,Tilt force,Softness,Wobble,Color by stretch,Demo (no sensor),Poke now;Jelly;!;2;sx=128,ix=128,c1=128,c2=128,c3=20,o1=1,pal=0";
+
+
+
+// Sliders: Speed, Depth, Tilt force, Tiles, Sway. Checkboxes: Tunnel, Demo, Straighten now.
+static void mode_tilt_window(void) {
+  tiltwindow::Window window;
+  tiltwindow::Params p;
+  p.speed  = speedFactor(SEGMENT.speed);
+  p.depth  = 0.5f + 4.0f * SEGMENT.intensity / 255.0f;
+  p.force  = SEGMENT.custom1 / 128.0f;
+  p.tiles  = 2.0f + 8.0f * SEGMENT.custom2 / 255.0f;
+  p.sway   = SEGMENT.custom3 / 31.0f;
+  p.tunnel = SEGMENT.check1;
+  // for Demo: where the floor is
+  p.gx = 0.0f; p.gy = 1.0f;
+  toSegment(SEGMENT, p.gx, p.gy);
+  const int home = p.gy > 0.0f ? 0 : p.gx < 0.0f ? 1 : p.gy < 0.0f ? 2 : 3;   // its floor while the panel lies flat
+  // while readings fail all of these are 0, which the window takes as "no news"
+  p.gz = sensor.state == Qmi8658::State::Running ? tiltmotion::intoPanel(sensor.z, mirrored) : 0.0f;
+  const tiltmotion::Turning turning = turningFor(SEGMENT, SEGMENT.check2);
+  p.wx = turning.x; p.wy = turning.y; p.wz = turning.z;
+  if (!playGame(window, p, home, 0.0f, false)) return;
+
+  const unsigned long t0 = micros();
+  const unsigned w = SEG_W, h = SEG_H;
+  tiltwindow::Look look = tiltwindow::Window::defaultLook();
+  if (p.tunnel || SEGMENT.palette != 0) {
+    uint32_t lut[256];
+    jellyColors(lut);
+    if (p.tunnel) window.paintTunnel(lut);
+    else {
+      // the last of the 16 colours of a palette is at 240, after that it runs back into the first one
+      auto color = [&lut](unsigned i, unsigned least, unsigned bright) {
+        const uint32_t c = lut[i * 240 / 255];
+        return tiltwindow::Window::rgb(color_fade(wallColor(c, c, least), bright));
+      };
+      look.left    = color(0, 200, 255);
+      look.right   = color(255, 200, 255);
+      look.back    = color(128, 200, 230);
+      look.ceiling = color(192, 160, 120);
+      look.floorA  = color(64, 200, 255);
+      look.floorB  = color(64, 200, 100);
+      for (unsigned i = 0; i < 3; i++) look.cube[i] = color(40 + i * 85, 255, 255);
+    }
+  }
+  for (unsigned y = 0; y < h; y++) {
+    const uint32_t *row = p.tunnel ? window.tunnelRow(y) : window.roomRow(y, look);
+    for (unsigned x = 0; x < w; x++) SEGMENT.setPixelColorXY(int(x), int(y), row[x]);
+  }
+  // unlike the games, nearly all of its time goes into the picture
+  tiltwindow::Window::Header &hd = *window.hd;
+  const float ms = (micros() - t0) * 0.001f;
+  hd.drawMs = hd.drawMs == 0.0f ? ms : hd.drawMs + (ms - hd.drawMs) * 0.05f;
+  shown          = Shown::Window;
+  shownParticles = p.tunnel;
+  shownStepMs    = hd.stepMs + hd.drawMs;
+}
+static const char _data_FX_MODE_TILT_WINDOW[] PROGMEM =
+  "Tilt Window@!,Depth,Tilt force,Tiles,Sway,Tunnel,Demo (no sensor),Straighten now;Walls;!;2;sx=128,ix=64,c1=128,c2=64,c3=8,pal=0";
+
+
 class TiltFluidUsermod : public Usermod {
   private:
     static const char _name[];
     static const char _rotation[];
     static const char _mirror[];
 
-    uint8_t _effectId = 255, _sandId = 255, _mazeId = 255, _lavaId = 255, _glassId = 255, _holesId = 255, _mercuryId = 255;
+    uint8_t _effectId = 255, _sandId = 255, _mazeId = 255, _lavaId = 255, _glassId = 255, _holesId = 255, _mercuryId = 255, _sketchId = 255, _gelloId = 255, _windowId = 255;
 
     // calibration: requested from the web task, done in loop()
     enum class Calibration : uint8_t { None, Done, NotUpright, NoSensor };
@@ -815,7 +1053,7 @@ class TiltFluidUsermod : public Usermod {
     const Segment &effectSegment() const {
       for (unsigned i = 0; i < strip.getSegmentsNum(); i++) {
         const Segment &seg = strip.getSegment(i);
-        if (seg.isActive() && (seg.mode == _effectId || seg.mode == _sandId || seg.mode == _mazeId || seg.mode == _lavaId || seg.mode == _glassId || seg.mode == _holesId || seg.mode == _mercuryId)) return seg;
+        if (seg.isActive() && (seg.mode == _effectId || seg.mode == _sandId || seg.mode == _mazeId || seg.mode == _lavaId || seg.mode == _glassId || seg.mode == _holesId || seg.mode == _mercuryId || seg.mode == _sketchId || seg.mode == _gelloId || seg.mode == _windowId)) return seg;
       }
       return strip.getMainSegment();
     }
@@ -862,6 +1100,9 @@ class TiltFluidUsermod : public Usermod {
       _glassId  = strip.addEffect(255, &mode_tilt_hourglass, _data_FX_MODE_TILT_HOURGLASS);
       _holesId  = strip.addEffect(255, &mode_tilt_holes, _data_FX_MODE_TILT_HOLES);
       _mercuryId = strip.addEffect(255, &mode_tilt_mercury, _data_FX_MODE_TILT_MERCURY);
+      _sketchId = strip.addEffect(255, &mode_tilt_sketch, _data_FX_MODE_TILT_SKETCH);
+      _gelloId  = strip.addEffect(255, &mode_tilt_gello, _data_FX_MODE_TILT_GELLO);
+      _windowId = strip.addEffect(255, &mode_tilt_window, _data_FX_MODE_TILT_WINDOW);
       if (startBus()) sensor.begin();
     }
 
@@ -898,6 +1139,13 @@ class TiltFluidUsermod : public Usermod {
           snprintf_P(text, sizeof(text), PSTR("right %.2f, down %.2f"), gx, gy);
           row.add(text);
           row.add(F(" g"));
+          row = user.createNestedArray(F("Tilt Fluid gyroscope"));
+          if (sensor.gyro.ready()) {
+            const tiltmotion::Turning t = tiltmotion::turningOnPanel(sensor.gyro.x, sensor.gyro.y, sensor.gyro.z, rotation, mirrored);
+            snprintf_P(text, sizeof(text), PSTR("x %.0f, y %.0f, clockwise %.0f"), t.x * 57.3f, t.y * 57.3f, t.z * 57.3f);
+            row.add(text);
+            row.add(F(" &deg;/s"));
+          } else row.add(F("looks for its zero, keep the panel still"));
           break;
         }
         default: row.add(F("starting")); break;
@@ -925,6 +1173,9 @@ class TiltFluidUsermod : public Usermod {
           case Shown::Glass: snprintf_P(text, sizeof(text), PSTR("%u:%02u of %u:%02u left, %u grains, %.1f"), shownLeft / 60, shownLeft % 60, shownSeconds / 60, shownSeconds % 60, shownParticles, shownStepMs); break;
           case Shown::Holes: snprintf_P(text, sizeof(text), PSTR("level %u, %u holes, %u balls lost, %.1f"), shownParticles, shownHoles, shownFalls, shownStepMs); break;
           case Shown::Mercury: snprintf_P(text, sizeof(text), PSTR("%u beads, %.1f"), shownParticles, shownStepMs); break;
+          case Shown::Sketch: snprintf_P(text, sizeof(text), PSTR("%u drawings wiped, %.1f"), shownParticles, shownStepMs); break;
+          case Shown::Gello: snprintf_P(text, sizeof(text), PSTR("jelly, %.1f"), shownStepMs); break;
+          case Shown::Window: snprintf_P(text, sizeof(text), PSTR("%s, %.1f"), shownParticles ? "tunnel" : "room", shownStepMs); break;
         }
         row = user.createNestedArray(F("Tilt Fluid load"));
         row.add(text);

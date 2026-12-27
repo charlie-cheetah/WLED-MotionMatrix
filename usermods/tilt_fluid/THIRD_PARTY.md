@@ -8,6 +8,8 @@ The usermod is licensed under the EUPL v1.2 or later, like WLED itself (see `LIC
 | `sand_core.h`, `maze_core.h`, `lava_core.h`, `glass_core.h` | Written for this project, not based on another project's code. |
 | `holes_core.h` (Tilt Holes) | Written for this project, on top of `maze_core.h`. The idea is the classic wooden labyrinth game. The small hash function behind the wood grain is taken from the Perlin noise in WLED's `util.cpp`, EUPL v1.2. |
 | `mercury_core.h` (Tilt Mercury) | Written for this project. The method for the pushes and pulls between the beads is "double density relaxation" from the paper *Particle-based Viscoelastic Fluid Simulation* by Simon Clavet, Philippe Beaudoin and Pierre Poulin (2005); no code was taken from it. |
+| `gello_core.h` (Tilt Gello) | Written for this project. The material is the one from the paper *Stable Neo-Hookean Flesh Simulation* by Breannan Smith, Fernando de Goes and Theodore Kim (2018); no code was taken from it. |
+| `sketch_core.h` (Tilt Sketch), `window_core.h` (Tilt Window), `grid_core.h`, `motion_core.h` (the IMU) | Written for this project, not based on another project's code. |
 | `tilt_fluid.cpp` (sensor driver, effects, settings) | Written for this project against the usermod and effect API of [WLED](https://github.com/wled/WLED), EUPL v1.2. No sensor library is used. |
 | Small well-known building blocks | The xorshift32 random generator (George Marsaglia), the fast inverse square root known from Quake III, metaballs (Jim Blinn), and mixing constants from xxHash (Yann Collet) and hash-prospector (Chris Wellons). Used as published techniques. |
 

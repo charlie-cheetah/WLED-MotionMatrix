@@ -4,10 +4,9 @@
  *
  * No Arduino or WLED dependency, so the same code runs in the desktop test.
  *
- * The method follows the FLIP demo of "Ten Minute Physics", Copyright 2022 Matthias Mueller
- * (MIT), and the idea comes from Vateva/Esp32FluidSimulation8x8, Copyright 2025 Vateva (MIT).
- * This is a separate implementation: it works in cell units, for any matrix size, inside
- * one relocatable block of memory. Their licence text is in THIRD_PARTY.md.
+ * The method follows Matthias Mueller's "Ten Minute Physics" FLIP demo (MIT) and was
+ * inspired by Vateva/Esp32FluidSimulation8x8 (MIT). This is a separate implementation:
+ * it works in cell units, for any matrix size, inside one relocatable block of memory.
  *
  * Units: 1 = one grid cell. The outer ring of cells is wall, the fluid lives in
  * [1, nx-1] x [1, ny-1]. y grows DOWN, like the screen.
@@ -24,6 +23,7 @@
 #include <stddef.h>
 #include <string.h>
 #include <math.h>
+#include "motion_core.h"
 
 namespace tiltfluid {
 
@@ -42,6 +42,8 @@ constexpr float    DRAG            = 0.5f;    // 1/s, for all particles
 constexpr unsigned TARGET_CELLS    = 1156;    // cells are enlarged until the grid has at most this many
 constexpr uint32_t MAGIC           = 0x544C4631;
 
+constexpr float    FASTEST         = 5.0f;    // rad/s: turning the panel faster has no more effect
+
 #define FLUID_INLINE inline __attribute__((always_inline))
 
 struct StepParams {
@@ -51,6 +53,8 @@ struct StepParams {
   float   drag;        // 1/s, extra damping on top of DRAG
   float   foamGain;    // 0 = no foam
   uint8_t iterations;  // pressure iterations
+  float   turn = 0.0f; // how fast the panel is turned clockwise, rad/s
+  float   tilt = 1.0f; // gravity along the panel, in g; for turn only
 };
 
 static FLUID_INLINE float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -80,6 +84,8 @@ class Fluid {
       float    stepMs;        // owned by the caller (measured cost of one step)
       uint32_t steps;         // owned by the caller (steps per frame)
       uint32_t stepNo;
+      float    turned;        // how fast the panel was turned in the last step
+      float    out;           // velocity that turning adds in one step, per cell from the middle
     };
 
     struct Shape { uint16_t nx, ny, capacity; float px, py; };  // px,py = pixels per cell
@@ -196,6 +202,7 @@ class Fluid {
       memset(ink, 0, w * h * sizeof(uint16_t));
       memset(inkSpeed, 0, w * h * sizeof(uint16_t));
       memset(inkFoam, 0, w * h * sizeof(uint16_t));
+      const float midX = 0.5f * shape.nx, midY = 0.5f * shape.ny;
       for (unsigned i = 0; i < n; i++) {
         const float fx = (px[i] - 1.0f) * shape.px, fy = (py[i] - 1.0f) * shape.py;
         const int cx = int(fx), cy = int(fy);
@@ -204,7 +211,7 @@ class Fluid {
         const float wx[3] = { 0.5f * (1.0f - tx) * (1.0f - tx), 0.5f + tx * (1.0f - tx), 0.5f * tx * tx };
         const float wy[3] = { 0.5f * (1.0f - ty) * (1.0f - ty), 0.5f + ty * (1.0f - ty), 0.5f * ty * ty };
         // resting fluid holds v = -gravity * dt, which the next step cancels out
-        const float mx = vx[i] + hd->ax, my = vy[i] + hd->ay;
+        const float mx = vx[i] + hd->ax + hd->out * (px[i] - midX), my = vy[i] + hd->ay + hd->out * (py[i] - midY);
         const float v2 = mx * mx + my * my;
         const float sp = v2 > 1e-6f ? v2 * invSqrt(v2) * speedScale : 0.0f;
         const unsigned s = sp > 255.0f ? 255 : unsigned(sp);
@@ -325,6 +332,9 @@ class Fluid {
       const float keep = 1.0f / (1.0f + (DRAG + p.drag) * p.dt);
       hd->ax = ax; hd->ay = ay;
       const unsigned n = hd->count;
+      const tiltmotion::Swirl swirl(hd->turned, p.turn, p.tilt, p.dt, FASTEST, shape.nx, shape.ny);
+      hd->out = swirl.out;
+      if (swirl.any()) for (unsigned i = 0; i < n; i++) swirl.add(px[i], py[i], vx[i], vy[i]);
       for (unsigned i = 0; i < n; i++) {
         float a = (vx[i] + ax) * keep, b = (vy[i] + ay) * keep;
         // written so that NaN ends up as 0
@@ -543,7 +553,7 @@ class Fluid {
 
       // A hit shows up as a jump in velocity well above what holding the fluid up takes
       const float g = fabsf(p.gx) + fabsf(p.gy);
-      const float calm = 2.0f * g * p.dt + 4.0f;
+      const float calm = 2.0f * g * p.dt + hd->out * (shape.nx + shape.ny) + 4.0f;
       int fade = 256 - int(clampf(p.dt * 3.2f, 0.0f, 1.0f) * 256.0f);
       if (fade > 255) fade = 255;   // very short steps have to fade as well
 

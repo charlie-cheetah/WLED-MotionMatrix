@@ -19,6 +19,7 @@
 #include <stddef.h>
 #include <string.h>
 #include <math.h>
+#include "motion_core.h"
 
 #ifndef MERCURY_HOT
 #define MERCURY_HOT
@@ -45,6 +46,7 @@ constexpr float    KICK          = 28.0f;   // how hard a shake throws the metal
 constexpr float    LIFT          = 0.45f;   // share of the kick that goes upwards at the start of a shake ...
 constexpr float    LIFT_LATER    = 0.1f;    // ... and after LIFT_TIME: a long one would pin the metal to the top
 constexpr float    LIFT_TIME     = 0.25f;
+constexpr float    FASTEST       = 3.0f;    // rad/s: turning the panel faster has no more effect
 constexpr float    GROW_TIME     = 0.9f;    // seconds in which a new drop appears
 
 struct Params {
@@ -56,6 +58,7 @@ struct Params {
   float splash;   // how far a shake throws the metal, 1 = normal, 0 = not at all
   float drip;     // drops per second that run down from the top, taken from the pool
   float real = 0.0f;   // seconds, if dt is slowed down or sped up: a shake by hand lasts as long as it lasts. 0 = dt
+  float turn = 0.0f;   // how fast the panel is turned clockwise, rad/s
 };
 
 class Mercury {
@@ -76,6 +79,7 @@ class Mercury {
       float    nextDrip;    // seconds
       float    nextShow;    // owned by the caller
       uint32_t pattern;     // of the present push
+      float    turned;      // how fast the panel was turned in the last step
     };
 
     static unsigned capacityFor(unsigned w, unsigned h) { return unsigned(w * h * MAX_FILL / areaFor(w, h)) + 1; }
@@ -163,6 +167,7 @@ class Mercury {
       gather();
       for (unsigned s = 0; s < steps; s++) {
         shake(p);
+        swirl(p, g);
         move(p, ax, ay);
         sort();
         relax(p);
@@ -421,6 +426,11 @@ class Mercury {
         u[i] += (float(c & 1023) * (1.0f / 512.0f) - 1.0f + lift * hd->upX + 0.5f * (rnd() - 0.5f)) * kick;
         v[i] += (float(c >> 10 & 1023) * (1.0f / 512.0f) - 1.0f + lift * hd->upY + 0.5f * (rnd() - 0.5f)) * kick;
       }
+    }
+
+    void swirl(const Params &p, float g) {
+      const tiltmotion::Swirl s(hd->turned, p.turn, g, p.dt, FASTEST, hd->w, hd->h);
+      if (s.any()) for (unsigned i = 0; i < hd->count; i++) s.add(x[i], y[i], u[i], v[i]);
     }
 
     MERCURY_HOT void move(const Params &p, float ax, float ay) {
