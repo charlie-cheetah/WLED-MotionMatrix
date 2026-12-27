@@ -2,7 +2,7 @@
 
 Eleven 2D effects that follow an IMU, that is an accelerometer and a gyroscope: **Tilt Fluid** (water), **Tilt Sand**, **Tilt Maze**, **Tilt Lava**, **Tilt Hourglass**, **Tilt Holes** (the wooden labyrinth game), **Tilt Mercury** (silver drops), **Tilt Sketch** (a magic drawing board), **Tilt Gello** (a blob of jelly), **Tilt Window** (a 3D room behind the panel) and **Tilt Ink** (coloured ink in water). With them comes **Tilt Level**, a spirit level that shows all readings of the IMU. Made for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix) with its built-in QMI8658 IMU and HUB75 panels.
 
-The pictures are rendered on a PC with the same code that runs on the panel. Tilt Ink and Tilt Level are new: they are in the source, not yet in the release 16.1.0-mm4.
+The pictures are rendered on a PC with the same code that runs on the panel.
 
 ## Demo mode: without an IMU
 

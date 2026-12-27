@@ -20,7 +20,7 @@
 <td align="center" valign="top" width="33%"><img src="images/motionmatrix/level.gif" width="160" alt="Tilt Level"><br><b>Tilt Level</b><br>A spirit level with all readings of the IMU</td>
 </tr></table>
 
-The pictures are rendered on a PC with the same code that runs on the panel. Tilt Ink and Tilt Level are new: they are in the source, not yet in the release 16.1.0-mm4.
+The pictures are rendered on a PC with the same code that runs on the panel.
 
 **Accelerometer and gyroscope together.** The accelerometer knows which way is down, the gyroscope feels how the panel is turned. So water is left behind when you turn a flat panel like a plate, a push is not mistaken for a tilt, and the view into the 3D room follows your hand. Put the panel down for a moment after switching it on, so that the gyroscope finds its zero. [More about the IMU](usermods/tilt_fluid/readme.md#imu-accelerometer-and-gyroscope)
 
