@@ -7,8 +7,9 @@ The usermod is licensed under the EUPL v1.2 or later, like WLED itself (see `LIC
 | `fluid_core.h` (Tilt Fluid) | Written for this project. The method (particles to a staggered grid, pushing particles apart, Gauss-Seidel solver with density correction, back to the particles) follows [demo 18 "FLIP Fluid"](https://github.com/matthias-research/pages/blob/master/tenMinutePhysics/18-flip.html) of [Ten Minute Physics](https://matthias-research.github.io/pages/tenMinutePhysics/) by Matthias Müller, MIT. The idea of running it on an ESP32-S3 with an accelerometer comes from [Vateva/Esp32FluidSimulation8x8](https://github.com/Vateva/Esp32FluidSimulation8x8), MIT, which was read as a reference. |
 | `sand_core.h`, `maze_core.h`, `lava_core.h`, `glass_core.h` | Written for this project, not based on another project's code. |
 | `holes_core.h` (Tilt Holes) | Written for this project, on top of `maze_core.h`. The idea is the classic wooden labyrinth game. The small hash function behind the wood grain is taken from the Perlin noise in WLED's `util.cpp`, EUPL v1.2. |
+| `mercury_core.h` (Tilt Mercury) | Written for this project. The method for the pushes and pulls between the beads is "double density relaxation" from the paper *Particle-based Viscoelastic Fluid Simulation* by Simon Clavet, Philippe Beaudoin and Pierre Poulin (2005); no code was taken from it. |
 | `tilt_fluid.cpp` (sensor driver, effects, settings) | Written for this project against the usermod and effect API of [WLED](https://github.com/wled/WLED), EUPL v1.2. No sensor library is used. |
-| Small well-known building blocks | The xorshift32 random generator (George Marsaglia), the fast inverse square root known from Quake III, and metaballs (Jim Blinn). Used as published techniques. |
+| Small well-known building blocks | The xorshift32 random generator (George Marsaglia), the fast inverse square root known from Quake III, metaballs (Jim Blinn), and mixing constants from xxHash (Yann Collet) and hash-prospector (Chris Wellons). Used as published techniques. |
 
 The code was written with an AI assistant (Claude Code by Anthropic) and tested on the real panel.
 

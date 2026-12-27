@@ -1,16 +1,17 @@
 # Tilt effects
 
-Six 2D effects that follow an accelerometer: **Tilt Fluid** (water), **Tilt Sand**, **Tilt Maze**, **Tilt Lava**, **Tilt Hourglass** and **Tilt Holes** (the wooden labyrinth game). Made for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix) with its built-in QMI8658 sensor and HUB75 panels.
+Seven 2D effects that follow an accelerometer: **Tilt Fluid** (water), **Tilt Sand**, **Tilt Maze**, **Tilt Lava**, **Tilt Hourglass**, **Tilt Holes** (the wooden labyrinth game) and **Tilt Mercury** (silver drops). Made for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix) with its built-in QMI8658 sensor and HUB75 panels.
 
 The pictures are rendered on a PC with the same code that runs on the panel.
 
 ## Demo mode: without an accelerometer
 
-All six effects also run without a sensor. When none is found, this happens automatically:
+All seven effects also run without a sensor. When none is found, this happens automatically:
 
 | Effect | Without a sensor | Switch it on with a sensor |
 |---|---|---|
 | Tilt Fluid, Tilt Sand | Rocks by itself and turns over about once a minute | *Demo (no sensor)* |
+| Tilt Mercury | The same, and it bursts every 8 seconds (at normal speed) | *Demo (no sensor)* |
 | Tilt Maze, Tilt Holes | The ball finds the way to the goal by itself | *Demo (plays by itself)* |
 | Tilt Lava | The lamp stands upright | *Ignore tilt* |
 | Tilt Hourglass | The glass stands upright and, with *Turn by itself* on (the default), turns over when the sand has run through | - |
@@ -135,6 +136,24 @@ At 64×64 with the default sliders level 1 has 4 holes and every level adds 4, u
 
 Colours: a wooden floor with grain, nearly white walls and black holes, so that all three stand apart also at a low brightness. The way is a dark line on the wood. *Goal* and *Hole* are the second and third colour slots (black = green goal, black hole). Walls and ball are always white. Choosing Tilt Holes sets the palette to **Default**, the wood; another palette colours the floor from corner to corner.
 
+## Tilt Mercury
+
+<img src="../../images/motionmatrix/mercury.gif" width="256" alt="Tilt Mercury, preview">
+
+Silver drops roll to the side that is down and run together; drops that touch become one, until a single flat dome is left. A shake tears it into many drops, which find each other again in about two seconds. So that a panel that hangs still stays alive, a few beads of the pool now and then come back as a new drop at the top. Lying flat the drops stay where they are.
+
+| Control | Does |
+|---|---|
+| Speed | Slow motion to double speed (middle = normal). A shake is as strong at every speed |
+| Amount | How much metal: 3-30 % of the screen. More appears as drops at the top, less vanishes bead by bead. Large amounts run at fewer frames per second |
+| Tilt force | How strongly the tilt pulls. A deep pool is pulled less than the slider says, or it would boil |
+| Splash | How far a shake throws the metal; 0 = shaking does nothing |
+| Drops | How many drops come from the top: 0-3 per second, 0 = none |
+| Demo (no sensor) | Rocks by itself and bursts every 8 seconds at normal speed. Also used automatically when no sensor is found |
+| Splash now | Works like a button: every click, on or off, bursts the metal. A preset stores its position, so loading one can also do it |
+
+Colours: palette **Default** is silver. Any other palette gives coloured metal, from its start in the shade to its end in the light, with white highlights. The light always comes from the side that is up.
+
 ## Orientation
 
 **If the water falls in the wrong direction:** hold the panel upright, open **Info** in the WLED app and press *Panel is upright now* (it takes the segment's Reverse and Transpose settings into account). If it then runs uphill to the left and right, tick `mirror` in Config → Usermods → TiltFluid. The starting orientation follows the axes printed on the board, for a board plugged straight into the back of the panel.
@@ -143,7 +162,7 @@ The Info page also shows the sensor reading and the time one step of the simulat
 
 ## Good to know
 
-- **Presets store the effect by number.** In WLED 16.1.0 the numbers are 142 (Fluid), 169 (Sand), 170 (Maze), 171 (Lava), 223 (Hourglass; it was 220 in 16.0.1, which is now Analog Clock, so save hourglass presets again after the update) and 224 (Holes). They can change with another WLED version, and other firmware plays another effect for them.
+- **Presets store the effect by number.** In WLED 16.1.0 the numbers are 142 (Fluid), 169 (Sand), 170 (Maze), 171 (Lava), 223 (Hourglass; it was 220 in 16.0.1, which is now Analog Clock, so save hourglass presets again after the update), 224 (Holes) and 225 (Mercury). They can change with another WLED version, and other firmware plays another effect for them.
 - **I2C.** If the saved config has I2C pins -1/-1, the usermod starts the bus itself on the pins of the board (SDA 47, SCL 48 on the Waveshare), so -1/-1 does not switch I2C off in this build. The bus runs at 400 kHz. For other wiring set the I2C pins in WLED, or build with `-D TILT_FLUID_SDA=... -D TILT_FLUID_SCL=...`.
 - **When no Tilt effect runs,** the sensor is still read twice a second for the Info page, which always shows its reading and the calibration button.
 - **Hourglass size.** It needs a segment from 7x14 to 255x255 pixels; outside that range only a plain colour is shown.
@@ -154,10 +173,10 @@ The Info page also shows the sensor reading and the time one step of the simulat
 | File | What it is |
 |---|---|
 | `tilt_fluid.cpp` | Sensor, effects, settings, Info page |
-| `fluid_core.h`, `sand_core.h`, `maze_core.h`, `holes_core.h`, `lava_core.h`, `glass_core.h` | The simulations, without any WLED or Arduino code, so they also run on a PC. `holes_core.h` is built on `maze_core.h` |
+| `fluid_core.h`, `sand_core.h`, `maze_core.h`, `holes_core.h`, `lava_core.h`, `glass_core.h`, `mercury_core.h` | The simulations, without any WLED or Arduino code, so they also run on a PC. `holes_core.h` is built on `maze_core.h` |
 | `test/` | PC tests and the preview generators. Example: `cd test && g++ -O2 -std=c++17 -pthread level.cpp -o /tmp/level && /tmp/level` |
 | `THIRD_PARTY.md` | Origin of the code and licences |
 
 ## Tested
 
-At 64x64 (two chained 64x32 panels) with the default sliders on the Waveshare board: Fluid 38-42 fps, the other five 43 fps. The PC tests cover panel sizes from 2x2 to 255x255, extreme slider values, broken sensor input and memory errors (ASan, UBSan). Other boards and sensors have not been tried.
+At 64x64 (two chained 64x32 panels) with the default sliders on the Waveshare board: Fluid 38-42 fps, the other six 43 fps. Mercury needs more time with more metal: 34 fps at the largest Amount, 24 fps with the highest Speed as well. The PC tests cover panel sizes from 2x2 to 255x255, extreme slider values, broken sensor input and memory errors (ASan, UBSan). Other boards and sensors have not been tried.

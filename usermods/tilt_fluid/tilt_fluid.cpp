@@ -1,10 +1,10 @@
 #include "wled.h"
 
 /*
- * Six 2D effects that follow an accelerometer (QMI8658): Tilt Fluid, water made of particles,
+ * Seven 2D effects that follow an accelerometer (QMI8658): Tilt Fluid, water made of particles,
  * Tilt Sand, coloured sand that piles up and slides, Tilt Maze, a ball in a maze,
- * Tilt Lava, a lava lamp, Tilt Hourglass, a timer, and Tilt Holes, a wooden board with holes
- * that the ball can fall into.
+ * Tilt Lava, a lava lamp, Tilt Hourglass, a timer, Tilt Holes, a wooden board with holes
+ * that the ball can fall into, and Tilt Mercury, silver drops that run together and burst when shaken.
  * Made for the Waveshare ESP32-S3-RGB-Matrix; see readme.md.
  */
 
@@ -15,9 +15,11 @@
 #define FLUID_HOT __attribute__((hot))
 #define SAND_HOT FLUID_HOT
 #define LAVA_HOT FLUID_HOT
+#define MERCURY_HOT FLUID_HOT
 #include "fluid_core.h"
 #include "sand_core.h"
 #include "maze_core.h"
+#include "mercury_core.h"
 #include "holes_core.h"
 #include "lava_core.h"
 #include "glass_core.h"
@@ -42,6 +44,8 @@ namespace {
 constexpr float MAX_FILL       = 0.6f;     // largest share of the screen that water or sand can take
 constexpr float GRAVITY        = 200.0f;   // cells/s^2 for 1 g on a 64x64 matrix
 constexpr float SAND_GRAVITY   = 250.0f;   // pixels/s^2 for 1 g on a panel 64 pixels long
+constexpr float MERCURY_GRAVITY = 100.0f;  // pixels/s^2 for 1 g on a panel 64 pixels long
+constexpr float MERCURY_CHEAP_MS = 7.0f;   // up to this time per frame there is room for more steps
 constexpr float SHAKE_G        = 0.45f;    // how far the reading must be from 1 g to count as a shake
 constexpr float STEP_BUDGET_MS = 10.0f;    // two steps per frame if both fit in this
 constexpr unsigned long WORK_AREA_TIMEOUT = 5000;   // ms after the last use
@@ -162,7 +166,7 @@ uint8_t *inkMem      = nullptr;
 size_t   gridSize = 0, inkSize = 0;
 
 // for the info page
-enum class Shown : uint8_t { Water, Sand, Maze, Lava, Glass, Holes };
+enum class Shown : uint8_t { Water, Sand, Maze, Lava, Glass, Holes, Mercury };
 volatile Shown    shown          = Shown::Water;
 volatile uint16_t shownParticles = 0;        // mazes solved for the maze, the level for the holes
 volatile uint8_t  shownSteps     = 0;
@@ -217,11 +221,14 @@ float joltNow() {
   return max(0.0f, fabsf(sqrtf(sensor.x * sensor.x + sensor.y * sensor.y + sensor.z * sensor.z) - 1.0f) - SHAKE_G);
 }
 
+// The Speed slider: slow motion to double speed
+float speedFactor(uint8_t speed) { return speed < 128 ? 0.2f + 0.8f * speed / 128.0f : 1.0f + (speed - 128) / 127.0f; }
+
 // Seconds since the last frame, scaled by the Speed slider: real, but never a jump after a pause
 float frameTime(unsigned long now, uint32_t &last, uint8_t speed) {
   const float dt = constrain(long(now - last), 4L, 40L) * 0.001f;
   last = now;
-  return dt * (speed < 128 ? 0.2f + 0.8f * speed / 128.0f : 1.0f + (speed - 128) / 127.0f);
+  return dt * speedFactor(speed);
 }
 
 bool ensure(uint8_t *&mem, size_t &have, size_t need) {
@@ -268,6 +275,14 @@ uint32_t sandColor(unsigned i) {
 // Deep blue at rest, lighter with speed. Used while the palette is set to "Default".
 uint32_t waterColor(unsigned i) {
   static const uint8_t stops[5][3] = { {0, 45, 190}, {0, 80, 255}, {0, 150, 255}, {70, 215, 255}, {200, 250, 255} };
+  const unsigned k = i >> 6, f = (i & 63) * 4;
+  return color_blend(RGBW32(stops[k][0], stops[k][1], stops[k][2], 0), RGBW32(stops[k + 1][0], stops[k + 1][1], stops[k + 1][2], 0), f);
+}
+
+// Steel blue to white. Used by the mercury while the palette is "Default". The shadows are not
+// too dark, or drops would lose their lower half on a dimmed panel.
+uint32_t silverColor(unsigned i) {
+  static const uint8_t stops[5][3] = { {28, 34, 50}, {82, 94, 120}, {142, 154, 176}, {208, 216, 230}, {255, 255, 255} };
   const unsigned k = i >> 6, f = (i & 63) * 4;
   return color_blend(RGBW32(stops[k][0], stops[k][1], stops[k][2], 0), RGBW32(stops[k + 1][0], stops[k + 1][1], stops[k + 1][2], 0), f);
 }
@@ -699,13 +714,76 @@ static const char _data_FX_MODE_TILT_HOURGLASS[] PROGMEM =
   "Tilt Hourglass@Time,Sand,Tilt force,Grip,Layers,Keep layers,Turn by itself,Fill again;,Glass,Wood;!;2;sx=60,ix=150,c1=128,c2=128,c3=6,o1=1,o2=1";
 
 
+// Sliders: Speed, Amount, Tilt force, Splash, Drops. Checkboxes: Demo, Splash now.
+static void mode_tilt_mercury(void) {
+  if (!strip.isMatrix || !SEGMENT.is2D()) { SEGMENT.fill(SEGCOLOR(0)); return; }
+  const unsigned w = SEG_W, h = SEG_H;
+  lastUse  = lastAreaUse = millis();
+  everUsed = true;
+  if (!SEGENV.allocateData(tiltmercury::Mercury::stateSize(w, h)) || !ensure(gridMem, gridSize, tiltmercury::Mercury::workSize(w, h))) {
+    errorFlag = ERR_NORAM;
+    SEGMENT.fill(SEGCOLOR(0));
+    return;
+  }
+
+  const unsigned long t0 = micros();
+  const unsigned long now = millis();
+  tiltmercury::Params p;
+  p.count = tiltmercury::Mercury::countFor(w, h, 0.03f + (tiltmercury::MAX_FILL - 0.03f) * SEGMENT.intensity / 255.0f);
+  tiltmercury::Mercury metal;
+  const bool fresh = metal.attach(SEGENV.data, gridMem, w, h, p.count, hw_random());
+  tiltmercury::Mercury::Header &hd = *metal.hd;
+  if (fresh) hd.lastMs = now - FRAMETIME;
+  // "Splash now" works like a button: every change of the checkbox is a shake
+  else if (hd.again != SEGMENT.check3) metal.splash();
+  hd.again = SEGMENT.check3;
+
+  const bool demo = SEGMENT.check2 || sensor.state != Qmi8658::State::Running;
+  gravityFor(SEGMENT, demo, now, p.gx, p.gy);
+  p.dt     = frameTime(now, hd.lastMs, SEGMENT.speed);
+  p.real   = p.dt / speedFactor(SEGMENT.speed);
+  // One step per frame, two above normal speed. More only if they are cheap: a frame that comes a little late would
+  // get a second step, that would make the next one late too, and the effect would stay slow
+  if (hd.stepMs > MERCURY_CHEAP_MS) p.dt = min(p.dt, tiltmercury::MAX_DT * (SEGMENT.speed > 128 ? 2 : 1));
+  p.force  = MERCURY_GRAVITY * max(w, h) / 64.0f * SEGMENT.custom1 / 128.0f;
+  p.jolt   = demo ? 0.0f : joltNow();
+  p.splash = SEGMENT.custom2 / 128.0f;
+  p.drip   = SEGMENT.custom3 * 0.1f;
+  // nobody shakes the demo, so it does that itself
+  if (!demo || fresh) hd.nextShow = 8.0f;
+  else if ((hd.nextShow -= p.dt) <= 0.0f) { hd.nextShow = 8.0f; metal.splash(); }
+  metal.step(p);
+  metal.render();
+
+  // from shadow to highlight. Other palettes give a coloured metal, whose highlights are white too
+  uint32_t lut[256];
+  for (unsigned i = 0; i < 256; i++) {
+    if (SEGMENT.palette == 0) { lut[i] = silverColor(i); continue; }
+    lut[i] = color_fade(ColorFromPalette(SEGPALETTE, i, 255, LINEARBLEND_NOWRAP), 70 + i * 185 / 255);
+    if (i > 170) lut[i] = color_blend(lut[i], WHITE, uint8_t((i - 170) * 3));
+  }
+  for (unsigned y = 0, i = 0; y < h; y++)
+    for (unsigned x = 0; x < w; x++, i++) {
+      const uint8_t cover = metal.cover[i];
+      SEGMENT.setPixelColorXY(int(x), int(y), !cover ? uint32_t(BLACK) : cover == 255 ? lut[metal.shade[i]] : color_fade(lut[metal.shade[i]], cover));
+    }
+  const float ms = (micros() - t0) * 0.001f;
+  hd.stepMs = fresh ? ms : hd.stepMs + (ms - hd.stepMs) * 0.05f;
+  shown          = Shown::Mercury;
+  shownParticles = hd.count;
+  shownStepMs    = hd.stepMs;
+}
+static const char _data_FX_MODE_TILT_MERCURY[] PROGMEM =
+  "Tilt Mercury@!,Amount,Tilt force,Splash,Drops,,Demo (no sensor),Splash now;;!;2;sx=128,ix=92,c1=128,c2=128,c3=12,pal=0";
+
+
 class TiltFluidUsermod : public Usermod {
   private:
     static const char _name[];
     static const char _rotation[];
     static const char _mirror[];
 
-    uint8_t _effectId = 255, _sandId = 255, _mazeId = 255, _lavaId = 255, _glassId = 255, _holesId = 255;
+    uint8_t _effectId = 255, _sandId = 255, _mazeId = 255, _lavaId = 255, _glassId = 255, _holesId = 255, _mercuryId = 255;
 
     // calibration: requested from the web task, done in loop()
     enum class Calibration : uint8_t { None, Done, NotUpright, NoSensor };
@@ -737,7 +815,7 @@ class TiltFluidUsermod : public Usermod {
     const Segment &effectSegment() const {
       for (unsigned i = 0; i < strip.getSegmentsNum(); i++) {
         const Segment &seg = strip.getSegment(i);
-        if (seg.isActive() && (seg.mode == _effectId || seg.mode == _sandId || seg.mode == _mazeId || seg.mode == _lavaId || seg.mode == _glassId || seg.mode == _holesId)) return seg;
+        if (seg.isActive() && (seg.mode == _effectId || seg.mode == _sandId || seg.mode == _mazeId || seg.mode == _lavaId || seg.mode == _glassId || seg.mode == _holesId || seg.mode == _mercuryId)) return seg;
       }
       return strip.getMainSegment();
     }
@@ -783,6 +861,7 @@ class TiltFluidUsermod : public Usermod {
       _lavaId   = strip.addEffect(255, &mode_tilt_lava, _data_FX_MODE_TILT_LAVA);
       _glassId  = strip.addEffect(255, &mode_tilt_hourglass, _data_FX_MODE_TILT_HOURGLASS);
       _holesId  = strip.addEffect(255, &mode_tilt_holes, _data_FX_MODE_TILT_HOLES);
+      _mercuryId = strip.addEffect(255, &mode_tilt_mercury, _data_FX_MODE_TILT_MERCURY);
       if (startBus()) sensor.begin();
     }
 
@@ -845,6 +924,7 @@ class TiltFluidUsermod : public Usermod {
           case Shown::Lava:  snprintf_P(text, sizeof(text), PSTR("%u blobs, %.1f"), shownParticles, shownStepMs); break;
           case Shown::Glass: snprintf_P(text, sizeof(text), PSTR("%u:%02u of %u:%02u left, %u grains, %.1f"), shownLeft / 60, shownLeft % 60, shownSeconds / 60, shownSeconds % 60, shownParticles, shownStepMs); break;
           case Shown::Holes: snprintf_P(text, sizeof(text), PSTR("level %u, %u holes, %u balls lost, %.1f"), shownParticles, shownHoles, shownFalls, shownStepMs); break;
+          case Shown::Mercury: snprintf_P(text, sizeof(text), PSTR("%u beads, %.1f"), shownParticles, shownStepMs); break;
         }
         row = user.createNestedArray(F("Tilt Fluid load"));
         row.add(text);
