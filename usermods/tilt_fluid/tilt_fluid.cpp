@@ -1,7 +1,7 @@
 #include "wled.h"
 
 /*
- * Eleven 2D effects and a test screen that follow a motion sensor (QMI8658): Tilt Fluid, water made of particles,
+ * Fourteen 2D effects and a test screen that follow a motion sensor (QMI8658): Tilt Fluid, water made of particles,
  * Tilt Sand, coloured sand that piles up and slides, Tilt Maze, a ball in a maze,
  * Tilt Lava, a lava lamp, Tilt Hourglass, a timer, Tilt Holes, a wooden board with holes
  * that the ball can fall into, Tilt Mercury, silver drops that run together and burst when
@@ -11,6 +11,9 @@
  * ink in water that sinks in streaks and curls into whirls. Tilt Level is a spirit level that shows
  * all readings of the sensor. All of them use the
  * accelerometer and the gyroscope.
+ * Tilt Hologram is the foil of stickers and trading cards, whose rainbow bands slide when the panel is tilted.
+ * Tilt 2048 is the game with sliding tiles, played with quick movements of the panel, with colours instead of numbers.
+ * Tilt Pendulum is a double pendulum with a shining tip that leaves a neon line behind; its arms can be faded until they are gone.
  * Made for the Waveshare ESP32-S3-RGB-Matrix; see readme.md.
  */
 
@@ -25,6 +28,8 @@
 #define GELLO_HOT FLUID_HOT
 #define WINDOW_HOT FLUID_HOT
 #define INK_HOT FLUID_HOT
+#define HOLO_HOT FLUID_HOT
+#define PENDULUM_HOT FLUID_HOT
 #include "motion_core.h"
 #include "fluid_core.h"
 #include "sand_core.h"
@@ -38,6 +43,9 @@
 #include "window_core.h"
 #include "ink_core.h"
 #include "imu_core.h"
+#include "holo_core.h"
+#include "tiles_core.h"
+#include "pendulum_core.h"
 
 #ifndef TILT_FLUID_SDA
   #ifdef I2CSDAPIN
@@ -200,15 +208,15 @@ uint8_t *inkMem      = nullptr;
 size_t   gridSize = 0, inkSize = 0;
 
 // for the info page
-enum class Shown : uint8_t { Water, Sand, Maze, Lava, Glass, Holes, Mercury, Sketch, Gello, Window, Ink, Level };
+enum class Shown : uint8_t { Water, Sand, Maze, Lava, Glass, Holes, Mercury, Sketch, Gello, Window, Ink, Level, Hologram, Tiles, Pendulum };
 volatile Shown    shown          = Shown::Water;
-volatile uint16_t shownParticles = 0;        // mazes solved for the maze, the level for the holes, drawings wiped for the sketch, 1 for the tunnel
+volatile uint16_t shownParticles = 0;        // mazes solved for the maze, the level for the holes, drawings wiped for the sketch, 1 for the tunnel, the pattern of the foil
 volatile uint8_t  shownSteps     = 0;
 volatile float    shownStepMs    = 0.0f;
 volatile uint16_t shownSeconds   = 0;        // of the hourglass: set, and left
 volatile uint16_t shownLeft      = 0;
 volatile uint16_t shownHoles     = 0;        // of the board: holes on this level, and balls lost
-volatile uint16_t shownFalls     = 0;
+volatile uint16_t shownFalls     = 0;        // of 2048: the largest tile, as a power of 2
 
 // What the Time slider of the hourglass can be set to
 const uint16_t GLASS_SECONDS[] = { 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 360, 420, 480, 600, 720, 900, 1200, 1500, 1800, 2700, 3600 };
@@ -337,6 +345,14 @@ uint32_t waterColor(unsigned i) {
 uint32_t silverColor(unsigned i) {
   static const uint8_t stops[5][3] = { {28, 34, 50}, {82, 94, 120}, {142, 154, 176}, {208, 216, 230}, {255, 255, 255} };
   const unsigned k = i >> 6, f = (i & 63) * 4;
+  return color_blend(RGBW32(stops[k][0], stops[k][1], stops[k][2], 0), RGBW32(stops[k + 1][0], stops[k + 1][1], stops[k + 1][2], 0), f);
+}
+
+// Mint, electric blue, violet, magenta, orange and the same way back. Used by the pendulum while the palette is "Default".
+uint32_t neonColor(unsigned i) {
+  static const uint8_t stops[5][3] = { {0, 255, 190}, {0, 130, 255}, {120, 30, 255}, {255, 0, 190}, {255, 70, 0} };
+  if (i > 127) i = 255 - i;
+  const unsigned k = i >> 5, f = (i & 31) * 8;
   return color_blend(RGBW32(stops[k][0], stops[k][1], stops[k][2], 0), RGBW32(stops[k + 1][0], stops[k + 1][1], stops[k + 1][2], 0), f);
 }
 
@@ -1132,13 +1148,133 @@ static const char _data_FX_MODE_TILT_LEVEL[] PROGMEM =
   "Tilt Level@Refresh,Acceleration range,Turning range,,,Chip axes (raw),Demo (no sensor);;;2;sx=128,ix=128,c1=128,o1=0,o2=0";
 
 
+// How the panel is moved, for the foil
+static void motionFor(tiltglide::Motion &p) {
+  p.speed = speedFactor(SEGMENT.speed);
+  p.drift = SEGMENT.speed / 128.0f;   // at 0 the light moves only with the panel
+  p.force = SEGMENT.custom1 / 128.0f;
+  // while readings fail all of these are 0, which means "no news"
+  p.gz = sensor.state == Qmi8658::State::Running ? tiltmotion::intoPanel(sensor.down.z, mirrored) : 0.0f;
+  const tiltmotion::Turning turning = turningFor(SEGMENT, SEGMENT.check2);
+  p.wx = turning.x; p.wy = turning.y; p.wz = turning.z;
+}
+
+// Sliders: Speed, Bands, Tilt force, Pattern, Glitter. Checkboxes: Silver, Demo, New foil.
+static void mode_tilt_hologram(void) {
+  tiltholo::Holo foil;
+  tiltholo::Params p;
+  const int pattern = SEGMENT.custom2 * tiltholo::PATTERNS >> 8;
+  motionFor(p);
+  p.bands   = 0.5f + 4.5f * SEGMENT.intensity / 255.0f;
+  p.glitter = SEGMENT.custom3 / 31.0f;
+  if (!playGame(foil, p, pattern, 0.0f)) return;
+
+  const unsigned long t0 = micros();
+  uint32_t lut[256];
+  jellyColors(lut);
+  if (SEGMENT.check1) tiltholo::Holo::silver(lut);
+  const unsigned w = SEG_W, h = SEG_H;
+  for (unsigned y = 0; y < h; y++)
+    for (unsigned x = 0; x < w; x++) SEGMENT.setPixelColorXY(int(x), int(y), foil.pixel(x, y, lut));
+  shown          = Shown::Hologram;
+  shownParticles = pattern;
+  shownStepMs    = foil.hd->stepMs + (micros() - t0) * 0.001f;
+}
+static const char _data_FX_MODE_TILT_HOLOGRAM[] PROGMEM =
+  "Tilt Hologram@!,Bands,Tilt force,Pattern,Glitter,Silver,Demo (no sensor),New foil;Foil;!;2;sx=128,ix=74,c1=128,c2=0,c3=12,o1=1,pal=0";
+
+
+// Sliders: Speed, Sensitivity. Checkboxes: Demo, New game.
+static void mode_tilt_2048(void) {
+  tilttiles::Tiles game;
+  tilttiles::Params p;
+  p.speed = speedFactor(SEGMENT.speed);
+  p.reach = 0.175f * exp2f((128 - SEGMENT.intensity) / 128.0f);   // 20 to 5 degrees, 10 in the middle
+  if (sensor.state == Qmi8658::State::Running) {
+    p.feels = sensor.gyro.ready();
+    p.gz    = tiltmotion::intoPanel(sensor.down.z, mirrored);
+    const tiltmotion::Turning t = turningFor(SEGMENT, false);
+    p.turnX = t.x; p.turnY = t.y; p.turnZ = t.z;
+    // what the accelerometer shows more than gravity is the push, the other way round
+    toPanel(sensor.down.x - sensor.x, sensor.down.y - sensor.y, rotation, mirrored, p.pushX, p.pushY);
+    toSegment(SEGMENT, p.pushX, p.pushY);
+  }
+  if (!playGame(game, p, 0, 0.0f)) return;
+
+  const unsigned long t0 = micros();
+  tilttiles::Colors c;
+  c.tile[0] = tilttiles::Tiles::defaultColor(0);
+  for (unsigned i = 1; i <= tilttiles::HIGHEST; i++) {
+    c.tile[i] = tilttiles::Tiles::defaultColor(i);
+    // the core starts a second round, so eight steps have to be told apart
+    if (SEGMENT.palette != 0) c.tile[i] = wallColor(ColorFromPalette(SEGPALETTE, ((i - 1) & 7) * 240 / 7, 255, LINEARBLEND_NOWRAP), c.tile[i], 130) & 0x00FFFFFF;
+  }
+  game.prepare();
+  const unsigned w = SEG_W, h = SEG_H;
+  for (unsigned y = 0; y < h; y++)
+    for (unsigned x = 0; x < w; x++) SEGMENT.setPixelColorXY(int(x), int(y), game.pixel(x, y, c));
+  shown          = Shown::Tiles;
+  shownParticles = min(game.hd->score, uint32_t(65535));
+  shownHoles     = min(game.hd->solved, uint32_t(65535));
+  shownFalls     = game.largest();
+  shownStepMs    = game.hd->stepMs + (micros() - t0) * 0.001f;
+}
+static const char _data_FX_MODE_TILT_2048[] PROGMEM =
+  "Tilt 2048@!,Sensitivity,,,,,Demo (plays by itself),New game;;!;2;sx=128,ix=128,pal=0";
+
+
+// Sliders: Speed, Trail, Arms, Friction, Glow. Checkboxes: Never stops, Demo, Hit it now.
+static void mode_tilt_pendulum(void) {
+  tiltpendulum::Pendulum pendulum;
+  tiltpendulum::Params p;
+  p.speed = speedFactor(SEGMENT.speed);
+  p.trail = SEGMENT.intensity / 255.0f;
+  p.arms  = SEGMENT.custom1 / 255.0f;
+  p.armColor = SEGCOLOR(1) & 0x00FFFFFF;   // black = the usual grey
+  p.rub   = SEGMENT.custom2 / 255.0f;
+  p.glow  = SEGMENT.custom3 / 31.0f;
+  p.alive = SEGMENT.check1;
+  if (sensor.state == Qmi8658::State::Running) {
+    p.turn = turningFor(SEGMENT, false).z;
+    // what the accelerometer shows more than gravity is the push. 0 until the gyroscope knows its zero; then it is in the gravity
+    toPanel(sensor.x - sensor.down.x, sensor.y - sensor.down.y, rotation, mirrored, p.pushX, p.pushY);
+    toSegment(SEGMENT, p.pushX, p.pushY);
+  }
+  if (!playGame(pendulum, p, 0, 0.0f)) return;
+
+  const unsigned long t0 = micros();
+  const unsigned w = SEG_W, h = SEG_H;
+  lastAreaUse = millis();
+  if (!ensure(gridMem, gridSize, tiltpendulum::Pendulum::pictureSize(w, h))) {
+    errorFlag = ERR_NORAM;
+    SEGMENT.fill(SEGCOLOR(0));
+    return;
+  }
+  uint32_t lut[256];
+  if (SEGMENT.palette == 0) for (unsigned i = 0; i < 256; i++) lut[i] = neonColor(i);
+  else                      jellyColors(lut);
+  p.colors = lut;
+  pendulum.render(p, gridMem);
+  for (unsigned y = 0; y < h; y++)
+    for (unsigned x = 0; x < w; x++) {
+      const uint8_t *px = pendulum.pixel(x, y);
+      SEGMENT.setPixelColorXY(int(x), int(y), RGBW32(px[0], px[1], px[2], 0));
+    }
+  shown          = Shown::Pendulum;
+  shownParticles = constrain(int(pendulum.hd->energy * 100.0f), 0, 999);
+  shownStepMs    = pendulum.hd->stepMs + (micros() - t0) * 0.001f;
+}
+static const char _data_FX_MODE_TILT_PENDULUM[] PROGMEM =
+  "Tilt Pendulum@!,Trail,Arms,Friction,Glow,Never stops,Demo (no sensor),Hit it now;Trail,Arms;!;2;sx=70,ix=110,c1=40,c2=76,c3=0,o1=0,pal=0";
+
+
 class TiltFluidUsermod : public Usermod {
   private:
     static const char _name[];
     static const char _rotation[];
     static const char _mirror[];
 
-    uint8_t _effectId = 255, _sandId = 255, _mazeId = 255, _lavaId = 255, _glassId = 255, _holesId = 255, _mercuryId = 255, _sketchId = 255, _gelloId = 255, _windowId = 255, _inkId = 255, _levelId = 255;
+    uint8_t _effectId = 255, _sandId = 255, _mazeId = 255, _lavaId = 255, _glassId = 255, _holesId = 255, _mercuryId = 255, _sketchId = 255, _gelloId = 255, _windowId = 255, _inkId = 255, _levelId = 255, _hologramId = 255, _tilesId = 255, _pendulumId = 255;
 
     // calibration: requested from the web task, done in loop()
     enum class Calibration : uint8_t { None, Done, NotUpright, NoSensor };
@@ -1170,7 +1306,7 @@ class TiltFluidUsermod : public Usermod {
     const Segment &effectSegment() const {
       for (unsigned i = 0; i < strip.getSegmentsNum(); i++) {
         const Segment &seg = strip.getSegment(i);
-        if (seg.isActive() && (seg.mode == _effectId || seg.mode == _sandId || seg.mode == _mazeId || seg.mode == _lavaId || seg.mode == _glassId || seg.mode == _holesId || seg.mode == _mercuryId || seg.mode == _sketchId || seg.mode == _gelloId || seg.mode == _windowId || seg.mode == _inkId || seg.mode == _levelId)) return seg;
+        if (seg.isActive() && (seg.mode == _effectId || seg.mode == _sandId || seg.mode == _mazeId || seg.mode == _lavaId || seg.mode == _glassId || seg.mode == _holesId || seg.mode == _mercuryId || seg.mode == _sketchId || seg.mode == _gelloId || seg.mode == _windowId || seg.mode == _inkId || seg.mode == _levelId || seg.mode == _hologramId || seg.mode == _tilesId || seg.mode == _pendulumId)) return seg;
       }
       return strip.getMainSegment();
     }
@@ -1209,21 +1345,7 @@ class TiltFluidUsermod : public Usermod {
     }
 
   public:
-    void setup() override {
-      _effectId = strip.addEffect(255, &mode_tilt_fluid, _data_FX_MODE_TILT_FLUID);   // keep this order: presets store the number of an effect
-      _sandId   = strip.addEffect(255, &mode_tilt_sand, _data_FX_MODE_TILT_SAND);
-      _mazeId   = strip.addEffect(255, &mode_tilt_maze, _data_FX_MODE_TILT_MAZE);
-      _lavaId   = strip.addEffect(255, &mode_tilt_lava, _data_FX_MODE_TILT_LAVA);
-      _glassId  = strip.addEffect(255, &mode_tilt_hourglass, _data_FX_MODE_TILT_HOURGLASS);
-      _holesId  = strip.addEffect(255, &mode_tilt_holes, _data_FX_MODE_TILT_HOLES);
-      _mercuryId = strip.addEffect(255, &mode_tilt_mercury, _data_FX_MODE_TILT_MERCURY);
-      _sketchId = strip.addEffect(255, &mode_tilt_sketch, _data_FX_MODE_TILT_SKETCH);
-      _gelloId  = strip.addEffect(255, &mode_tilt_gello, _data_FX_MODE_TILT_GELLO);
-      _windowId = strip.addEffect(255, &mode_tilt_window, _data_FX_MODE_TILT_WINDOW);
-      _inkId    = strip.addEffect(255, &mode_tilt_ink, _data_FX_MODE_TILT_INK);
-      _levelId  = strip.addEffect(255, &mode_tilt_level, _data_FX_MODE_TILT_LEVEL);
-      if (startBus()) sensor.begin();
-    }
+    void setup() override;
 
     void loop() override {
       const unsigned long now = millis();
@@ -1297,6 +1419,13 @@ class TiltFluidUsermod : public Usermod {
           case Shown::Window: snprintf_P(text, sizeof(text), PSTR("%s, %.1f"), shownParticles ? "tunnel" : "room", shownStepMs); break;
           case Shown::Ink: snprintf_P(text, sizeof(text), PSTR("ink, %.1f"), shownStepMs); break;
           case Shown::Level: snprintf_P(text, sizeof(text), PSTR("level, %.1f"), shownStepMs); break;
+          case Shown::Tiles: snprintf_P(text, sizeof(text), PSTR("%u points, record %u, largest %lu, %.1f"), shownParticles, shownHoles, 1ul << shownFalls, shownStepMs); break;
+          case Shown::Pendulum: snprintf_P(text, sizeof(text), PSTR("energy %u %%, %.1f"), shownParticles, shownStepMs); break;
+          case Shown::Hologram: {
+            static const char *const names[] = { "bands", "ice", "tiles", "rays", "cosmos" };
+            snprintf_P(text, sizeof(text), PSTR("%s, %.1f"), names[shownParticles % tiltholo::PATTERNS], shownStepMs);
+            break;
+          }
         }
         row = user.createNestedArray(F("Tilt Fluid load"));
         row.add(text);
@@ -1333,6 +1462,27 @@ class TiltFluidUsermod : public Usermod {
 const char TiltFluidUsermod::_name[]     PROGMEM = "TiltFluid";
 const char TiltFluidUsermod::_rotation[] PROGMEM = "rotation";
 const char TiltFluidUsermod::_mirror[]   PROGMEM = "mirror";
+
+// Not inside of the class: there the compiler keeps the constants of all effects together, too far away for the last ones
+// to reach ("l32r: literal target out of range")
+void TiltFluidUsermod::setup() {
+  _effectId = strip.addEffect(255, &mode_tilt_fluid, _data_FX_MODE_TILT_FLUID);   // keep this order: presets store the number of an effect
+  _sandId   = strip.addEffect(255, &mode_tilt_sand, _data_FX_MODE_TILT_SAND);
+  _mazeId   = strip.addEffect(255, &mode_tilt_maze, _data_FX_MODE_TILT_MAZE);
+  _lavaId   = strip.addEffect(255, &mode_tilt_lava, _data_FX_MODE_TILT_LAVA);
+  _glassId  = strip.addEffect(255, &mode_tilt_hourglass, _data_FX_MODE_TILT_HOURGLASS);
+  _holesId  = strip.addEffect(255, &mode_tilt_holes, _data_FX_MODE_TILT_HOLES);
+  _mercuryId = strip.addEffect(255, &mode_tilt_mercury, _data_FX_MODE_TILT_MERCURY);
+  _sketchId = strip.addEffect(255, &mode_tilt_sketch, _data_FX_MODE_TILT_SKETCH);
+  _gelloId  = strip.addEffect(255, &mode_tilt_gello, _data_FX_MODE_TILT_GELLO);
+  _windowId = strip.addEffect(255, &mode_tilt_window, _data_FX_MODE_TILT_WINDOW);
+  _inkId    = strip.addEffect(255, &mode_tilt_ink, _data_FX_MODE_TILT_INK);
+  _levelId  = strip.addEffect(255, &mode_tilt_level, _data_FX_MODE_TILT_LEVEL);
+  _hologramId = strip.addEffect(255, &mode_tilt_hologram, _data_FX_MODE_TILT_HOLOGRAM);
+  _tilesId  = strip.addEffect(255, &mode_tilt_2048, _data_FX_MODE_TILT_2048);
+  _pendulumId = strip.addEffect(255, &mode_tilt_pendulum, _data_FX_MODE_TILT_PENDULUM);
+  if (startBus()) sensor.begin();
+}
 
 static TiltFluidUsermod tilt_fluid;
 REGISTER_USERMOD(tilt_fluid);

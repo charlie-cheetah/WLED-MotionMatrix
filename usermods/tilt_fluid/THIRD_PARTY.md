@@ -10,6 +10,8 @@ The usermod is licensed under the EUPL v1.2 or later, like WLED itself (see `LIC
 | `mercury_core.h` (Tilt Mercury) | Written for this project. The method for the pushes and pulls between the beads is "double density relaxation" from the paper *Particle-based Viscoelastic Fluid Simulation* by Simon Clavet, Philippe Beaudoin and Pierre Poulin (2005); no code was taken from it. |
 | `gello_core.h` (Tilt Gello) | Written for this project. The material is the one from the paper *Stable Neo-Hookean Flesh Simulation* by Breannan Smith, Fernando de Goes and Theodore Kim (2018); no code was taken from it. |
 | `sketch_core.h` (Tilt Sketch), `window_core.h` (Tilt Window), `grid_core.h`, `motion_core.h` (the IMU) | Written for this project, not based on another project's code. |
+| `holo_core.h` (Tilt Hologram), `glide_core.h`, `pendulum_core.h` (Tilt Pendulum) | Written for this project, not based on another project's code. The pendulum solves the well-known equations of the double pendulum with the Runge-Kutta method. |
+| `tiles_core.h` (Tilt 2048) | Written for this project. The rules are those of the game [2048](https://github.com/gabrielecirulli/2048) by Gabriele Cirulli; no code was taken from it. |
 | `tilt_fluid.cpp` (sensor driver, effects, settings) | Written for this project against the usermod and effect API of [WLED](https://github.com/wled/WLED), EUPL v1.2. No sensor library is used. |
 | Small well-known building blocks | The xorshift32 random generator (George Marsaglia), the fast inverse square root known from Quake III, metaballs (Jim Blinn), and mixing constants from xxHash (Yann Collet) and hash-prospector (Chris Wellons). Used as published techniques. |
 

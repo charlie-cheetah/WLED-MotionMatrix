@@ -1,12 +1,12 @@
 # Tilt effects
 
-Eleven 2D effects that follow an IMU, that is an accelerometer and a gyroscope: **Tilt Fluid** (water), **Tilt Sand**, **Tilt Maze**, **Tilt Lava**, **Tilt Hourglass**, **Tilt Holes** (the wooden labyrinth game), **Tilt Mercury** (silver drops), **Tilt Sketch** (a magic drawing board), **Tilt Gello** (a blob of jelly), **Tilt Window** (a 3D room behind the panel) and **Tilt Ink** (coloured ink in water). With them comes **Tilt Level**, a spirit level that shows all readings of the IMU. Made for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix) with its built-in QMI8658 IMU and HUB75 panels.
+Fourteen 2D effects that follow an IMU, that is an accelerometer and a gyroscope: **Tilt Fluid** (water), **Tilt Sand**, **Tilt Maze**, **Tilt Lava**, **Tilt Hourglass**, **Tilt Holes** (the wooden labyrinth game), **Tilt Mercury** (silver drops), **Tilt Sketch** (a magic drawing board), **Tilt Gello** (a blob of jelly), **Tilt Window** (a 3D room behind the panel), **Tilt Ink** (coloured ink in water), **Tilt Hologram** (holographic foil), **Tilt 2048** (the game with sliding tiles) and **Tilt Pendulum** (a double pendulum that draws a neon line). With them comes **Tilt Level**, a spirit level that shows all readings of the IMU. Made for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix) with its built-in QMI8658 IMU and HUB75 panels.
 
 The pictures are rendered on a PC with the same code that runs on the panel.
 
 ## Demo mode: without an IMU
 
-All eleven effects also run without a sensor (Tilt Level then says *NO IMU*, or shows made-up movements with *Demo*). When none is found, this happens automatically:
+All fourteen effects also run without a sensor (Tilt Level then says *NO IMU*, or shows made-up movements with *Demo*). When none is found, this happens automatically:
 
 | Effect | Without a sensor | Switch it on with a sensor |
 |---|---|---|
@@ -14,6 +14,9 @@ All eleven effects also run without a sensor (Tilt Level then says *NO IMU*, or 
 | Tilt Mercury | The same, and it bursts every 8 seconds (at normal speed) | *Demo (no sensor)* |
 | Tilt Gello | The same, and it gets a poke every 5 seconds (at normal speed) | *Demo (no sensor)* |
 | Tilt Window | The view moves by itself | *Demo (no sensor)* |
+| Tilt Hologram | The foil tilts by itself | *Demo (no sensor)* |
+| Tilt Pendulum | It gets a push every few seconds | *Demo (no sensor)* |
+| Tilt 2048 | Plays by itself | *Demo (plays by itself)* |
 | Tilt Maze, Tilt Holes | The ball finds the way to the goal by itself | *Demo (plays by itself)* |
 | Tilt Sketch | Draws flowers and stars and wipes them | *Demo (draws by itself)* |
 | Tilt Lava | The lamp stands upright | *Ignore tilt* |
@@ -247,6 +250,83 @@ It also uses the **gyroscope**: the water does not turn with the panel. Turn the
 
 Colours: palette **Default** is a rainbow, every streak takes another colour from it. With another palette new ink takes its colours; ink that is already in the water keeps its own until it fades. *Ink* is the first colour slot and only matters with palettes that use it, such as **\* Color 1**. Black places of a palette are filled with a blend of the colours next to them.
 
+## Tilt Hologram
+
+<img src="../../images/motionmatrix/hologram.gif" width="256" alt="Tilt Hologram, preview">
+
+Rainbow bands lie across the panel and slide when it is tilted, as on holographic foil. A white glare runs over them about twice as fast, and grains of glitter flash at certain angles. On foil with a pattern every piece reflects in another direction, so the pieces light up one after another.
+
+It works in the hands, standing up and lying flat, because only movements count, not positions. With *Tilt force* in the middle the bands move as far as on real foil seen from 30 cm: by about a third of the panel for 10°. It also uses the **gyroscope**: turning an upright panel to the left and right, the way one looks at a card, works only with it, once it knows its zero (see [IMU](#imu-accelerometer-and-gyroscope)).
+
+| Control | Does |
+|---|---|
+| Speed | How fast the bands slide by themselves: middle = one band in about 8 seconds, 0 = they move only with the panel |
+| Bands | Rainbows along the short side, 0.5 to 5, default 1.8 |
+| Tilt force | How far a tilt moves them: middle = as on real foil, 0 = not at all |
+| Pattern | Five steps, from the left: **bands** (plain foil), **ice** (splinters), **tiles** (squares), **rays** (a sunburst), **cosmos** (bubbles on a darker ground). The Info page shows the name |
+| Glitter | How many grains; 0 = none |
+| Silver | On: the bare silver of the foil shows between two rainbows. Off: one rainbow runs into the next |
+| Demo (no sensor) | Tilts by itself. Also used automatically when no sensor is found |
+| New foil | Works like a button: every click, on or off, cuts another piece of the same pattern. A preset stores its position, so loading one can also do it |
+
+Colours: palette **Default** is a rainbow; any other palette makes foil in its colours. *Foil* is the first colour slot and only matters with palettes that use it. Black places of a palette are filled with a blend of the colours next to them.
+
+
+## Tilt 2048
+
+<img src="../../images/motionmatrix/2048.gif" width="256" alt="Tilt 2048, preview">
+
+The game 2048 on 4 × 4 cells, with a colour for every value instead of numbers. A **quick movement of the panel to one of the four sides** slides all tiles there. Two tiles of one colour that meet become one of the next colour, and after every move a new tile appears. At 64×64 a tile is 14×14 pixels with a lighter rim; empty cells are black.
+
+**The colours, in order:** blue (2), turquoise (4), green (8), yellow (16), orange (32), red (64), pink (128), violet (256). Then they start again with a white core: blue (512), turquoise (1024). **2048 is a rainbow**, and a rainbow ring runs over the panel the first time; the game goes on after it.
+
+- **Tip the panel quickly and let it come back**, by about 10° or more, lying flat, leaning or upright. The tiles go to the side whose edge moves away from you. On an upright panel turning it like a steering wheel works too: they go to the side that dips.
+- **A quick shove** to one side, about 10 cm, works as well.
+- **Coming back does not count**, also when the panel was held tipped for up to about 2.5 seconds. After that the new position is the place of rest. A shove back within 0.8 seconds does not count either, so after a shove wait a moment before one to the other side.
+- Slow movements do nothing, and turning a flat panel like a plate does nothing.
+- If no tile can move to that side, the board gives a short nudge: the movement was felt.
+- **The end:** when no move is left the board goes dark and shows the points, with the record below (in a rainbow if it is a new one). A quick movement starts the next game, or it starts by itself after 12 seconds. The record and the game are lost after a restart or another effect.
+
+It needs the **gyroscope**: put the panel down for a second after switching it on, so that it finds its zero (see [IMU](#imu-accelerometer-and-gyroscope)). Until then it works with the accelerometer alone, which takes some movements for the opposite ones, and shoves do not work.
+
+| Control | Does |
+|---|---|
+| Speed | How fast the tiles slide, and how fast Demo plays (middle = normal). What counts as a quick movement stays the same |
+| Sensitivity | How far the panel has to be tipped: 20° to 5°, default 10° |
+| Demo (plays by itself) | Also used automatically when no sensor is found. It takes over the board as it is; its points do not count for the record, and when it is switched off a new game starts |
+| New game | Works like a button: every click, on or off, starts again; the record stays. A preset stores its position, so loading one can also start a new game |
+
+Colours: palette **Default** has the eight colours above, chosen so that neighbours are easy to tell apart. Another palette is divided into eight steps; many palettes have steps that look alike. Points, record and the largest tile are on the Info page. On a panel that is not square the board is in the middle; the smallest is 8×8.
+
+
+## Tilt Pendulum
+
+<img src="../../images/motionmatrix/pendulum.gif" width="256" alt="Tilt Pendulum, preview">
+
+Two arms, one hanging on the end of the other, swing around the middle of the panel; the first is 1.8 times as long as the second. The point at the end shines, white with a coloured rim, and the way it went stays behind as a neon line that gets thinner and darker until it is gone. The background is perfectly black. The slider *Arms* shows the arms or fades them until they cannot be seen at all.
+
+**It behaves like a real double pendulum on a board in the hand.** The equations are the real ones, so the motion is chaotic. With *Speed* in the middle the gravity is real too, for a panel with 64 LEDs along its shorter side and 5 mm from LED to LED, where both arms together are 14.8 cm long. The default is slower, 64 % of that, which is easier to follow.
+
+- **Push the panel**: the point it hangs on moves, and the arms are left behind. Pushed in time with the swing it goes over the top.
+- **Tilt it** and it swings to the side that is down; leaning back it gets slower. **Lying flat** there is no gravity, and it goes on until friction stops it.
+- **Turn it** like a steering wheel or like a plate: the arms stay where they are in the room, as on a good bearing. Only friction drags them along a little.
+- **The line is painted on the panel**: it stays on its LEDs, however the panel is moved.
+- **Left alone**, half of the energy is gone after about 25 seconds, and in the end it hangs still on the side that is down.
+- The **gyroscope** tells a push from a tilt and lets the arms stay behind when the panel is turned. Without it gravity alone does that, so not on a flat panel.
+
+| Control | Does |
+|---|---|
+| Speed | Slow motion to double speed; the middle is the real speed, the default 64 % of it |
+| Trail | How long the line stays: 0.4 to 8 s at real speed, longer in slow motion |
+| Arms | How bright the two arms are. 0 = they cannot be seen at all, only the point and its line; 40 = only just (default); 255 = bright |
+| Friction | In both bearings; 0 = none, it swings for ever |
+| Glow | Light around the line; 0 = none, black right beside it (default). Not on panels with an odd number of pixels |
+| Never stops | Off by default. A clockwork makes up for the friction, and on a flat panel a weak "down" that goes round keeps the drawing changing. Not realistic |
+| Demo (no sensor) | A push every few seconds, by itself. Also used automatically when no sensor is found |
+| Hit it now | Works like a button: every click, on or off, hits both arms. A preset stores its position, so loading one can also do it |
+
+Colours: palette **Default** runs from mint over electric blue, violet and magenta to orange and back; any other palette works too, its black places are filled. *Arms* is the second colour slot and sets their colour, not how bright they are; black = grey. The Info page shows the energy: 100 % is enough to stand on its head. For panels from 4x4 to 255x255; the drawing is a circle in the middle, as high as the shorter side.
+
 ## Tilt Level
 
 <img src="../../images/motionmatrix/level.gif" width="256" alt="Tilt Level, preview">
@@ -278,7 +358,7 @@ The QMI8658 on the board is a six-axis IMU (inertial measurement unit): an accel
 | Tilt Fluid, Tilt Sand, Tilt Mercury | Turn a panel that lies flat like a plate: the water, sand or metal is left behind, flies outwards and runs in curves. On an upright panel this is weaker, because gravity is stronger there |
 | Tilt Maze, Tilt Holes, Tilt Sketch, Tilt Lava, Tilt Hourglass | "Down" stays steady: pushing or shaking the panel hardly looks like a tilt any more |
 | Tilt Sand, Tilt Lava, Tilt Hourglass, Tilt Mercury | A shake is felt in every direction, also to the side |
-| Tilt Gello, Tilt Window, Tilt Sketch, Tilt Ink | See their sections |
+| Tilt Gello, Tilt Window, Tilt Sketch, Tilt Ink, Tilt Hologram, Tilt 2048, Tilt Pendulum | See their sections |
 
 - A gyroscope shows a few degrees per second even when it is still. The usermod finds this error by itself whenever the panel has not moved for a second (15 seconds while no Tilt effect runs), also later on, when it gets warm. **So put the panel down for a moment after switching it on.** Until then the effects work with the accelerometer alone and the Info page says *looks for its zero, keep the panel still*.
 - The Info page shows the rates in degrees per second. *clockwise* is as you see it from the front.
@@ -292,7 +372,7 @@ The Info page also shows the sensor reading and the time one step of the simulat
 
 ## Good to know
 
-- **Presets store the effect by number.** In WLED 16.1.0 the numbers are 142 (Fluid), 169 (Sand), 170 (Maze), 171 (Lava), 223 (Hourglass; it was 220 in 16.0.1, which is now Analog Clock, so save hourglass presets again after the update), 224 (Holes), 225 (Mercury), 226 (Sketch), 227 (Gello), 228 (Window), 229 (Ink) and 230 (Level). They can change with another WLED version, and other firmware plays another effect for them.
+- **Presets store the effect by number.** In WLED 16.1.0 the numbers are 142 (Fluid), 169 (Sand), 170 (Maze), 171 (Lava), 223 (Hourglass; it was 220 in 16.0.1, which is now Analog Clock, so save hourglass presets again after the update), 224 (Holes), 225 (Mercury), 226 (Sketch), 227 (Gello), 228 (Window), 229 (Ink), 230 (Level), 231 (Hologram), 232 (2048) and 233 (Pendulum). They can change with another WLED version, and other firmware plays another effect for them.
 - **I2C.** If the saved config has I2C pins -1/-1, the usermod starts the bus itself on the pins of the board (SDA 47, SCL 48 on the Waveshare), so -1/-1 does not switch I2C off in this build. The bus runs at 400 kHz. For other wiring set the I2C pins in WLED, or build with `-D TILT_FLUID_SDA=... -D TILT_FLUID_SCL=...`.
 - **When no Tilt effect runs,** the sensor is still read twice a second for the Info page, which always shows its reading and the calibration button.
 - **Hourglass size.** It needs a segment from 7x14 to 255x255 pixels; outside that range only a plain colour is shown.
@@ -304,7 +384,7 @@ The Info page also shows the sensor reading and the time one step of the simulat
 |---|---|
 | `tilt_fluid.cpp` | Sensor, effects, settings, Info page |
 | `motion_core.h` | The IMU: directions of the panel, zero of the gyroscope, both parts of the sensor together, forces while the panel is turned |
-| `fluid_core.h`, `sand_core.h`, `maze_core.h`, `holes_core.h`, `lava_core.h`, `glass_core.h`, `mercury_core.h`, `sketch_core.h`, `gello_core.h`, `window_core.h`, `ink_core.h` | The simulations, without any WLED or Arduino code, so they also run on a PC. `holes_core.h` is built on `maze_core.h`; `grid_core.h` has what the games share |
+| `fluid_core.h`, `sand_core.h`, `maze_core.h`, `holes_core.h`, `lava_core.h`, `glass_core.h`, `mercury_core.h`, `sketch_core.h`, `gello_core.h`, `window_core.h`, `ink_core.h`, `holo_core.h`, `tiles_core.h`, `pendulum_core.h` | The simulations, without any WLED or Arduino code, so they also run on a PC. `holes_core.h` is built on `maze_core.h`; `grid_core.h` has what the games share, `glide_core.h` how light glides over a panel that is tilted |
 | `imu_core.h` | The screen of Tilt Level, also without WLED code |
 | `test/` | PC tests and the preview generators. Example: `cd test && g++ -O2 -std=c++17 -pthread level.cpp -o /tmp/level && /tmp/level` |
 | `THIRD_PARTY.md` | Origin of the code and licences |
