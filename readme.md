@@ -1,6 +1,6 @@
 # WLED-MotionMatrix
 
-**Tilt it, shake it, turn it over.** [WLED](https://github.com/wled/WLED) for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix), with fourteen effects driven by the IMU on the board: **accelerometer + gyroscope**.
+**Tilt it, shake it, turn it over.** [WLED](https://github.com/wled/WLED) for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix), with sixteen effects driven by the IMU on the board: **accelerometer + gyroscope**.
 
 <table><tr>
 <td align="center" valign="top" width="33%"><img src="images/motionmatrix/fluid.gif" width="160" alt="Tilt Fluid"><br><b>Tilt Fluid</b><br>Water that pours, splashes and foams</td>
@@ -21,14 +21,20 @@
 </tr><tr>
 <td align="center" valign="top" width="33%"><img src="images/motionmatrix/2048.gif" width="160" alt="Tilt 2048"><br><b>Tilt 2048</b><br>The game with sliding tiles; flick the panel to move them</td>
 <td align="center" valign="top" width="33%"><img src="images/motionmatrix/pendulum.gif" width="160" alt="Tilt Pendulum"><br><b>Tilt Pendulum</b><br>A real double pendulum that draws a neon line</td>
+<td align="center" valign="top" width="33%"><img src="images/motionmatrix/breakout.gif" width="160" alt="Tilt Breakout"><br><b>Tilt Breakout</b><br>A ball, a paddle and a wall of bricks; tilt to steer</td>
+</tr><tr>
+<td align="center" valign="top" width="33%"><img src="images/motionmatrix/mesh.gif" width="160" alt="Tilt Mesh"><br><b>Tilt Mesh</b><br>An elastic mesh that swings; a tap on the case sends a shock wave</td>
 <td align="center" valign="top" width="33%"><img src="images/motionmatrix/level.gif" width="160" alt="Tilt Level"><br><b>Tilt Level</b><br>A spirit level with all readings of the IMU</td>
+<td align="center" valign="top" width="33%"><img src="images/motionmatrix/ps-ballpit.gif" width="160" alt="PS Ballpit"><br><b>PS Ballpit</b><br>An effect of WLED: the balls now fall to where down is</td>
+</tr><tr>
+<td align="center" valign="top" width="33%"><img src="images/motionmatrix/ps-box.gif" width="160" alt="PS Box"><br><b>PS Box</b><br>An effect of WLED: the panel is now the box</td>
 </tr></table>
 
-The pictures are rendered on a PC with the same code that runs on the panel.
+The pictures are rendered on a PC with the same code that runs on the panel. In those of PS Ballpit and PS Box the colours are simplified.
 
 **Accelerometer and gyroscope together.** The accelerometer knows which way is down, the gyroscope feels how the panel is turned. So water is left behind when you turn a flat panel like a plate, a push is not mistaken for a tilt, and the view into the 3D room follows your hand. Put the panel down for a moment after switching it on, so that the gyroscope finds its zero. [More about the IMU](usermods/tilt_fluid/readme.md#imu-accelerometer-and-gyroscope)
 
-**No IMU? The effects work without one too.** In demo mode the water, the sand, the mercury, the jelly and the ink rock by themselves, the ball finds its own way through the maze and past the holes, the drawing board draws, 2048 plays, the pendulum gets a push now and then, and the foil and the view into the room move. The lava lamp and the hourglass run upright, and the hourglass turns itself over. This happens automatically when no sensor is found. With a sensor you can switch it on in the effect settings: *Ignore tilt* in Lava, *Demo* in all others except the hourglass. Tilt Level without a sensor says so instead.
+**No IMU? The effects work without one too.** In demo mode the water, the sand, the mercury, the jelly and the ink rock by themselves, the ball finds its own way through the maze and past the holes, the drawing board draws, 2048 and Breakout play, the pendulum and the mesh get a push now and then, and the foil and the view into the room move. The lava lamp and the hourglass run upright, and the hourglass turns itself over. This happens automatically when no sensor is found. With a sensor you can switch it on in the effect settings: *Ignore tilt* in Lava, *Demo* in all others except the hourglass. Tilt Level without a sensor says so instead. PS Ballpit and PS Box then run as in WLED.
 
 <!-- VIDEO: when the film is ready, put it here, for example:
 [![Watch the video](https://img.youtube.com/vi/VIDEO_ID/maxresdefault.jpg)](https://youtu.be/VIDEO_ID)
@@ -40,10 +46,11 @@ The pictures are rendered on a PC with the same code that runs on the panel.
 
 Everything WLED 16.1.0 does still works. This fork adds:
 
-- the usermod [`usermods/tilt_fluid`](usermods/tilt_fluid) with the fourteen effects, the test screen Tilt Level and its own driver for the QMI8658 IMU (accelerometer and gyroscope),
+- the usermod [`usermods/tilt_fluid`](usermods/tilt_fluid) with the sixteen effects, the test screen Tilt Level and its own driver for the QMI8658 IMU (accelerometer and gyroscope),
+- the motion sensor in two effects of WLED itself, [PS Ballpit and PS Box](usermods/tilt_fluid/readme.md#ps-ballpit-and-ps-box). They can be set back to the way they are in WLED,
 - the build environment `waveshare_motionmatrix` in `platformio.ini`.
 
-The WLED core is unchanged. WLED's own readme is kept in [readme_wled.md](readme_wled.md).
+In the WLED core only these two effects are changed (`wled00/FX.cpp`, the new `wled00/FXballs.h` and an id in `wled00/const.h`). WLED's own readme is kept in [readme_wled.md](readme_wled.md).
 
 ## What you need
 
@@ -58,7 +65,7 @@ At 64×64 the water runs at 34 to 42 frames per second, the ink at 37 to 42 (in 
 1. Put the official WLED 16.1.0 for this board (`ESP32-S3_Waveshare_HUB75`) on it and set up Wi-Fi and the panel.
 2. Download the `.bin` from the [latest release](https://github.com/charlie-cheetah/WLED-MotionMatrix/releases/latest).
 3. In WLED open *Config → Security & Updates → Manual OTA Update* and choose that file. Settings and presets stay. WLED accepts the file only from a device in the same subnet unless you change that option, and since 16.1.0 the settings page lets you switch it off only from that subnet.
-4. Choose one of the **Tilt** effects.
+4. Choose one of the **Tilt** effects, or **PS Ballpit** or **PS Box**.
 
 If "down" is on the wrong side, hold the panel upright, open **Info** and press **Panel is upright now**.
 

@@ -21,6 +21,7 @@
 
 #if !(defined(WLED_DISABLE_PARTICLESYSTEM2D) && defined(WLED_DISABLE_PARTICLESYSTEM1D))
   #include "FXparticleSystem.h" // include particle system code only if at least one system is enabled
+  #include "FXballs.h"
   #ifdef WLED_DISABLE_PARTICLESYSTEM2D
     #define WLED_PS_DONT_REPLACE_2D_FX
   #endif
@@ -8709,9 +8710,91 @@ void mode_particlefire(void) {
 static const char _data_FX_MODE_PARTICLEFIRE[] PROGMEM = "PS Fire@Speed,Intensity,Flame Height,Wind,Spread,Smooth,Cylinder,Turbulence;;!;2;pal=35,sx=110,c1=110,c2=50,c3=31,o1=1";
 
 /*
+  Motion sensor for PS Ballpit and PS Box: the balls lie in the panel as in a box that is held in the hands. FXballs.h
+  moves them, the particle system draws them. The usermod tilt_fluid reads the sensor; without that usermod, without a
+  sensor, or when its setting "particles" is off, the effects run as they always did.
+  SEGENV.aux1: 0 = no memory for it, 1 = memory, 2 = in use
+*/
+static const float *getMotionSensor() { // gravity right, down (g), push right, down (g), turning clockwise (rad/s), 1 if the sensor runs
+  um_data_t *um_data;
+  return UsermodManager::getUMData(&um_data, USERMOD_ID_TILT_FLUID) ? (const float*)um_data->u_data[0] : nullptr;
+}
+
+static bool initBalls(ParticleSystem2D *&PartSys, uint32_t requestedsources) {
+  const int w = SEGMENT.virtualWidth(), h = SEGMENT.virtualHeight();
+  const int most = balls::Pit::fitting(calculateNumberOfParticles2D(w * h, true, false));
+  SEGENV.aux1 = 0;
+  if (getMotionSensor() && initParticleSystem2D(PartSys, requestedsources, balls::Pit::bytes(most, w, h), true)) {
+    PartSys->updateSystem(); // sets PSdataEnd
+    new (PartSys->PSdataEnd) balls::Pit(most, w, h);
+    SEGENV.aux1 = 1;
+    return true;
+  }
+  return initParticleSystem2D(PartSys, requestedsources, 0, true);
+}
+
+// returns nullptr if the effect has to move its particles itself. Call after updateSystem()
+static balls::Pit *getBalls(ParticleSystem2D *PartSys, balls::Motion &m) {
+  const float *motion = SEGENV.aux1 ? getMotionSensor() : nullptr;
+  if (!motion || motion[5] == 0.0f) {
+    if (SEGENV.aux1) SEGENV.aux1 = 1;
+    return nullptr;
+  }
+  m.gx = motion[0]; m.gy = motion[1]; m.px = motion[2]; m.py = motion[3]; m.turn = motion[4];
+  // the finished picture of the segment gets flipped, so the forces have to be flipped the other way around
+  if (SEGMENT.transpose) { std::swap(m.gx, m.gy); std::swap(m.px, m.py); m.turn = -m.turn; }
+  if (SEGMENT.reverse)   { m.gx = -m.gx; m.px = -m.px; m.turn = -m.turn; }
+  if (SEGMENT.reverse_y) { m.gy = -m.gy; m.py = -m.py; m.turn = -m.turn; }
+  const int w = PartSys->maxXpixel + 1, h = PartSys->maxYpixel + 1;
+  balls::Pit *pit = reinterpret_cast<balls::Pit*>(PartSys->PSdataEnd);
+  if (!pit->attach(w, h)) return nullptr; // the segment has grown, the effect will start again
+  const int most = pit->capacity();
+  pit->look(m);
+  if (SEGENV.aux1 == 1) { // take over the particles that are there
+    for (int i = 0; i < most; i++) {
+      const bool there = i < (int)PartSys->usedParticles;
+      const PSparticle p = there ? PartSys->particles[i] : PSparticle();
+      pit->ball[i] = { p.x / (float)PS_P_RADIUS, h - p.y / (float)PS_P_RADIUS, 0.0f, 0.0f, 1.0f, there && p.ttl > 0 && p.x >= 0 && p.y >= 0 && p.x <= PartSys->maxX && p.y <= PartSys->maxY };
+      if (there && !pit->ball[i].alive) PartSys->particles[i].ttl = 0;
+    }
+    pit->last = millis() - 23;
+    SEGENV.aux1 = 2;
+  }
+  // the particle system must not move them as well
+  PartSys->setGravity(0);
+  PartSys->enableParticleCollisions(false);
+  PartSys->setWrapX(false);
+  PartSys->setBounceX(false);
+  PartSys->setBounceY(false);
+  PartSys->setKillOutOfBounds(false);
+  return pit;
+}
+
+// radius in pixels that belongs to a particle size, like particleHardRadius
+static float ballRadius(uint8_t size) { return size ? 1.0f + size * (52.0f / 4096.0f) : 0.5f; }
+
+// moves the balls and hands them to the particle system
+static void moveBalls(ParticleSystem2D *PartSys, balls::Pit *pit, const balls::Motion &m, const balls::Params &p) {
+  const uint32_t now = millis();
+  pit->step(PartSys->usedParticles, m, p, (now - pit->last) * 0.001f);
+  pit->last = now;
+  for (uint32_t i = 0; i < PartSys->usedParticles; i++) {
+    PSparticle &part = PartSys->particles[i];
+    const balls::Ball &b = pit->ball[i];
+    if (!b.alive) { part.ttl = 0; continue; }
+    // the particle system draws a position in the middle of a pixel sharply, and that is a whole number there
+    part.x = (int16_t)lroundf((b.x - 0.5f) * PS_P_RADIUS) + PS_P_HALFRADIUS;
+    part.y = (int16_t)lroundf((PartSys->maxYpixel + 0.5f - b.y) * PS_P_RADIUS) + PS_P_HALFRADIUS;
+    part.vx = part.vy = 0;
+  }
+}
+
+/*
   PS Ballpit: particles falling down, user can enable these three options: X-wraparound, side bounce, ground bounce
   sliders control falling speed, intensity (number of particles spawned), inter-particle collision hardness (0 means no particle collisions) and render saturation
   this is quite versatile, can be made to look like rain or snow or confetti etc.
+  with a motion sensor the balls fall to where the panel is down and collect there. "Ground" makes all edges solid; without it
+  they fall through, and "Walls" makes the edges solid that are not down. "Cylinder" does nothing then
   Uses palette for particle color
   by DedeHai (Damian Schneider)
 */
@@ -8719,7 +8802,7 @@ void mode_particlepit(void) {
   ParticleSystem2D *PartSys = nullptr;
 
   if (SEGMENT.call == 0) { // initialization
-    if (!initParticleSystem2D(PartSys, 0, 0, true, false)) // init
+    if (!initBalls(PartSys, 0)) // init
       FX_FALLBACK_STATIC; // allocation failed or not 2D
     PartSys->setKillOutOfBounds(true);
     PartSys->setGravity(); // enable with default gravity
@@ -8732,6 +8815,44 @@ void mode_particlepit(void) {
 
   PartSys->updateSystem(); // update system properties (dimensions and data pointers)
 
+  balls::Motion motion;
+  if (balls::Pit *pit = getBalls(PartSys, motion)) {
+    const uint32_t most = balls::Pit::room(PartSys->maxXpixel + 1, PartSys->maxYpixel + 1, ballRadius(SEGMENT.custom1 == 255 ? 127 : SEGMENT.custom1));
+    PartSys->setUsedParticles(170);
+    if (PartSys->usedParticles > most) PartSys->usedParticles = most;
+    if (SEGMENT.custom1 == 255) PartSys->perParticleSize = true;
+    else PartSys->setParticleSize(SEGMENT.custom1);
+    bool emit = SEGMENT.intensity > 0 && SEGMENT.call % (128 - (SEGMENT.intensity >> 1)) == 0;
+    for (uint32_t i = 0; i < PartSys->usedParticles; i++) {
+      PSparticle &part = PartSys->particles[i];
+      balls::Ball &ball = pit->ball[i];
+      if (part.ttl == 0) {
+        ball.alive = false;
+        if (!emit) continue;
+        emit = false; // only one per frame
+        part.ttl = 1500 - (SEGMENT.speed << 2) + hw_random16(500);
+        part.hue = hw_random16();
+        part.sat = ((SEGMENT.custom3) << 3) + 7;
+        PartSys->advPartProps[i].size = SEGMENT.custom1 == 255 ? hw_random16(255) : SEGMENT.custom1;
+        pit->enter(ball, hw_random16() / 65536.0f, ballRadius(PartSys->advPartProps[i].size));
+      }
+      else if (SEGMENT.custom1 != 255) PartSys->advPartProps[i].size = SEGMENT.custom1;
+      ball.r = ballRadius(PartSys->advPartProps[i].size);
+    }
+    balls::Params p;
+    p.gravity = 100.0f + 2.0f * SEGMENT.speed;
+    p.bounce  = SEGMENT.custom2 * (0.7f / 255.0f);
+    p.collide = SEGMENT.custom2 > 0;
+    p.ground  = SEGMENT.check3;
+    p.walls   = SEGMENT.check2;
+    moveBalls(PartSys, pit, motion, p);
+    PartSys->update(); // only draws them and lets them age
+    return;
+  }
+
+  PartSys->setKillOutOfBounds(true); // the sensor may have gone missing
+  PartSys->setGravity();
+  PartSys->setUsedParticles(170);
   PartSys->setWrapX(SEGMENT.check1);
   PartSys->setBounceX(SEGMENT.check2);
   PartSys->setBounceY(SEGMENT.check3);
@@ -8851,6 +8972,7 @@ static const char _data_FX_MODE_PARTICLEWATERFALL[] PROGMEM = "PS Waterfall@Spee
 
 /*
   Particle Box, applies gravity to particles in either a random direction or random but only downwards (sloshing)
+  with a motion sensor the panel is the box, except for the washing machine, which turns by itself
   Uses palette for particle color
   by DedeHai (Damian Schneider)
 */
@@ -8859,7 +8981,7 @@ void mode_particlebox(void) {
   uint32_t i;
 
   if (SEGMENT.call == 0) { // initialization
-    if (!initParticleSystem2D(PartSys, 1, 0, true)) // init
+    if (!initBalls(PartSys, 1)) // init
       FX_FALLBACK_STATIC; // allocation failed or not 2D
     PartSys->setBounceX(true);
     PartSys->setBounceY(true);
@@ -8882,6 +9004,18 @@ void mode_particlebox(void) {
   else
     PartSys->perParticleSize = true; // per particle size, uses advPartProps.size (randomized below)
 
+  balls::Motion motion;
+  balls::Pit *pit = SEGMENT.check2 ? nullptr : getBalls(PartSys, motion); // the washing machine turns by itself
+  if (pit) {
+    const uint32_t most = balls::Pit::room(PartSys->maxXpixel + 1, PartSys->maxYpixel + 1, ballRadius(SEGMENT.custom3 < 31 ? currentParticleSize : maxParticleSize >> 1));
+    if (PartSys->usedParticles > most) PartSys->usedParticles = most;
+  }
+  else {
+    if (SEGENV.aux1) SEGENV.aux1 = 1;
+    PartSys->setBounceX(true);
+    PartSys->setBounceY(true);
+  }
+
   // add in new particles if amount has changed
   for (i = 0; i < PartSys->usedParticles; i++) {
     if (PartSys->particles[i].ttl < 260) { // initialize dead particles
@@ -8892,8 +9026,33 @@ void mode_particlebox(void) {
       PartSys->particleFlags[i].perpetual = true; // never die
       PartSys->particleFlags[i].collide = true; // all particles colllide
       PartSys->advPartProps[i].size = hw_random8(maxParticleSize); // random size, used only if size is set to max (SEGMENT.custom3=31)
+      if (pit) { // not into the middle of the heap, it would get stuck there
+        const float r = ballRadius(SEGMENT.custom3 < 31 ? currentParticleSize : PartSys->advPartProps[i].size);
+        pit->ball[i].alive = false;
+        bool room = false;
+        for (int tries = 0; tries < 8 && !room; tries++) {
+          const float x = hw_random16(PartSys->maxX) / (float)PS_P_RADIUS, y = hw_random16(PartSys->maxY) / (float)PS_P_RADIUS;
+          room = pit->isFree(PartSys->usedParticles, x, y, r);
+          if (room) pit->ball[i] = { x, y, 0.0f, 0.0f, r, true };
+        }
+        if (!room) PartSys->particles[i].ttl = 0; // try again in the next frame
+      }
       break; // only spawn one particle per frame for less chaotic transitions
     }
+  }
+
+  if (pit) {
+    for (i = 0; i < PartSys->usedParticles; i++) {
+      balls::Ball &ball = pit->ball[i];
+      if (PartSys->particles[i].ttl < 260) ball.alive = false; // not there yet
+      ball.r = ballRadius(SEGMENT.custom3 < 31 ? currentParticleSize : PartSys->advPartProps[i].size);
+    }
+    balls::Params p;
+    p.gravity = SEGMENT.custom1 * SEGMENT.speed * (300.0f / (128 * 128));
+    p.bounce  = SEGMENT.custom2 * (0.7f / 255.0f);
+    moveBalls(PartSys, pit, motion, p);
+    PartSys->update(); // only draws them
+    return;
   }
 
   if (SEGMENT.call % (((255 - SEGMENT.speed) >> 6) + 1) == 0 && SEGMENT.speed > 0) { // how often the force is applied depends on speed setting

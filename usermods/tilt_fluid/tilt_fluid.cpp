@@ -1,7 +1,7 @@
 #include "wled.h"
 
 /*
- * Fourteen 2D effects and a test screen that follow a motion sensor (QMI8658): Tilt Fluid, water made of particles,
+ * Sixteen 2D effects and a test screen that follow a motion sensor (QMI8658): Tilt Fluid, water made of particles,
  * Tilt Sand, coloured sand that piles up and slides, Tilt Maze, a ball in a maze,
  * Tilt Lava, a lava lamp, Tilt Hourglass, a timer, Tilt Holes, a wooden board with holes
  * that the ball can fall into, Tilt Mercury, silver drops that run together and burst when
@@ -14,6 +14,8 @@
  * Tilt Hologram is the foil of stickers and trading cards, whose rainbow bands slide when the panel is tilted.
  * Tilt 2048 is the game with sliding tiles, played with quick movements of the panel, with colours instead of numbers.
  * Tilt Pendulum is a double pendulum with a shining tip that leaves a neon line behind; its arms can be faded until they are gone.
+ * Tilt Breakout is the game with a ball, a paddle and a wall of bricks; the tilt of the panel moves the paddle.
+ * Tilt Mesh is an elastic mesh of shining knots that bends with every movement; a tap on the case sends a shock wave through it.
  * Made for the Waveshare ESP32-S3-RGB-Matrix; see readme.md.
  */
 
@@ -30,6 +32,7 @@
 #define INK_HOT FLUID_HOT
 #define HOLO_HOT FLUID_HOT
 #define PENDULUM_HOT FLUID_HOT
+#define MESH_HOT FLUID_HOT
 #include "motion_core.h"
 #include "fluid_core.h"
 #include "sand_core.h"
@@ -46,6 +49,9 @@
 #include "holo_core.h"
 #include "tiles_core.h"
 #include "pendulum_core.h"
+#include "breakout_core.h"
+#include "knock_core.h"
+#include "mesh_core.h"
 
 #ifndef TILT_FLUID_SDA
   #ifdef I2CSDAPIN
@@ -88,6 +94,7 @@ class Qmi8658 {
     float x = 0.0f, y = 0.0f, z = 0.0f;   // smoothed reading of the accelerometer in g, chip axes
     tiltmotion::Gyro gyro;                // how it is being turned, chip axes
     tiltmotion::Down down;                // which way is down, from both, chip axes
+    tiltknock::Knock knock;               // taps on the case
     float raw[6] = {};                    // the last reading as it came: accelerometer in g, gyroscope in degrees per second, chip axes
     uint8_t address = 0;
 
@@ -153,6 +160,7 @@ class Qmi8658 {
           }
           for (unsigned i = 0; i < 3; i++) { raw[i] = acc[i]; raw[i + 3] = rate[i]; }
           const float nx = acc[0], ny = acc[1], nz = acc[2];
+          knock.feed(rate, acc, now);
           const bool gap = state == State::Starting || age > 100;   // nothing recent to smooth with
           if (now - _started >= 300) _gyroUp = true;   // it needs a moment to get going. Kept, because the clock starts over after 49 days
           if (_gyroUp) gyro.feed(rate, acc, now, gap);
@@ -200,6 +208,10 @@ class Qmi8658 {
 Qmi8658 sensor;
 unsigned long lastUse = 0;       // when one of the effects last ran
 bool     everUsed    = false;
+unsigned long lastAsked = 0;     // when an effect of WLED itself (PS Ballpit, PS Box) last asked for the sensor
+bool     everAsked   = false;
+bool     particles   = true;     // let those two follow the sensor
+float    motion[6]   = {};       // for them: gravity right and down, push right and down in g, turning clockwise in rad/s, 1 if the sensor runs
 unsigned long lastAreaUse = 0;   // when the work areas were last needed; the maze has none
 unsigned long lastFluidUse = 0;  // the water needs much larger work areas than the sand
 bool     fluidAreas  = false;
@@ -208,7 +220,7 @@ uint8_t *inkMem      = nullptr;
 size_t   gridSize = 0, inkSize = 0;
 
 // for the info page
-enum class Shown : uint8_t { Water, Sand, Maze, Lava, Glass, Holes, Mercury, Sketch, Gello, Window, Ink, Level, Hologram, Tiles, Pendulum };
+enum class Shown : uint8_t { Water, Sand, Maze, Lava, Glass, Holes, Mercury, Sketch, Gello, Window, Ink, Level, Hologram, Tiles, Pendulum, Breakout, Mesh };
 volatile Shown    shown          = Shown::Water;
 volatile uint16_t shownParticles = 0;        // mazes solved for the maze, the level for the holes, drawings wiped for the sketch, 1 for the tunnel, the pattern of the foil
 volatile uint8_t  shownSteps     = 0;
@@ -353,6 +365,13 @@ uint32_t neonColor(unsigned i) {
   static const uint8_t stops[5][3] = { {0, 255, 190}, {0, 130, 255}, {120, 30, 255}, {255, 0, 190}, {255, 70, 0} };
   if (i > 127) i = 255 - i;
   const unsigned k = i >> 5, f = (i & 31) * 8;
+  return color_blend(RGBW32(stops[k][0], stops[k][1], stops[k][2], 0), RGBW32(stops[k + 1][0], stops[k + 1][1], stops[k + 1][2], 0), f);
+}
+
+// Cyan, blue, violet, magenta, orange: a sunset of the eighties. Used by the mesh while the palette is "Default".
+uint32_t synthColor(unsigned i) {
+  static const uint8_t stops[5][3] = { {0, 240, 255}, {40, 100, 255}, {150, 30, 255}, {255, 0, 170}, {255, 100, 40} };
+  const unsigned k = i >> 6, f = (i & 63) * 4;
   return color_blend(RGBW32(stops[k][0], stops[k][1], stops[k][2], 0), RGBW32(stops[k + 1][0], stops[k + 1][1], stops[k + 1][2], 0), f);
 }
 
@@ -1268,13 +1287,121 @@ static const char _data_FX_MODE_TILT_PENDULUM[] PROGMEM =
   "Tilt Pendulum@!,Trail,Arms,Friction,Glow,Never stops,Demo (no sensor),Hit it now;Trail,Arms;!;2;sx=70,ix=110,c1=40,c2=76,c3=0,o1=0,pal=0";
 
 
+// Sliders: Speed, Paddle width, Tilt force, Rows, Balls. Checkboxes: Arkanoid, Demo, New game.
+static void mode_tilt_breakout(void) {
+  tiltbreakout::Breakout game;
+  tiltbreakout::Params p;
+  p.speed  = speedFactor(SEGMENT.speed);
+  p.width  = 0.10f + 0.30f * SEGMENT.intensity / 255.0f;
+  p.force  = exp2f((SEGMENT.custom1 - 128) / 128.0f);   // 46 to 10 degrees to the edge, 21 in the middle
+  p.lives  = constrain(SEGMENT.custom3, 1, tiltbreakout::MOST_LIVES);
+  p.arcade = SEGMENT.check1;
+  if (sensor.state == Qmi8658::State::Running) {
+    p.feels = sensor.gyro.ready();
+    p.gz    = tiltmotion::intoPanel(sensor.down.z, mirrored);
+    const tiltmotion::Turning t = turningFor(SEGMENT, false);
+    p.turnX = t.x; p.turnY = t.y; p.turnZ = t.z;
+  }
+  if (!playGame(game, p, 3 + SEGMENT.custom2 * 7 / 256, 0.0f)) return;
+
+  const unsigned long t0 = micros();
+  tiltbreakout::Colors c;
+  const int rows = game.rowsOfBricks();
+  for (int i = 0; i < tiltbreakout::MAX_ROWS; i++) {
+    c.row[i] = tiltbreakout::Breakout::defaultColor(i, rows, p.arcade);
+    if (SEGMENT.palette != 0) c.row[i] = wallColor(ColorFromPalette(SEGPALETTE, min(i, rows - 1) * 240 / max(rows - 1, 1), 255, LINEARBLEND_NOWRAP), c.row[i], 130) & 0x00FFFFFF;
+  }
+  c.paddle = SEGCOLOR(1) ? SEGCOLOR(1) & 0x00FFFFFF : 0xD0E0FF;
+  c.ball   = SEGCOLOR(2) ? SEGCOLOR(2) & 0x00FFFFFF : 0xFFFFFF;
+  const unsigned w = SEG_W, h = SEG_H;
+  uint32_t row[256];
+  for (unsigned y = 0; y < h; y++) {
+    game.line(y, row, c);
+    for (unsigned x = 0; x < w; x++) SEGMENT.setPixelColorXY(int(x), int(y), row[x]);
+  }
+  shown          = Shown::Breakout;
+  shownParticles = min(game.hd->score, uint32_t(65535));
+  shownHoles     = min(game.hd->solved, uint32_t(65535));
+  shownFalls     = game.hd->level;
+  shownSteps     = game.hd->lives;
+  shownStepMs    = game.hd->stepMs + (micros() - t0) * 0.001f;
+}
+static const char _data_FX_MODE_TILT_BREAKOUT[] PROGMEM =
+  "Tilt Breakout@!,Paddle width,Tilt force,Rows,Balls,Arkanoid,Demo (plays by itself),New game;,Paddle,Ball;!;2;sx=128,ix=102,c1=128,c2=128,c3=3,o1=1,pal=0";
+
+
+// Sliders: Speed, Knots, Softness, Line width, Tap sensitivity. Checkboxes: Swings long, Demo, Taps.
+static void mode_tilt_mesh(void) {
+  tiltmesh::Mesh mesh;
+  tiltmesh::Params p;
+  p.speed = speedFactor(SEGMENT.speed);
+  p.soft  = SEGMENT.custom1 / 255.0f;
+  p.line  = SEGMENT.custom2 / 255.0f;   // 0 = only the knots
+  p.swing = SEGMENT.check1 ? 0.85f : 0.5f;
+  p.taps  = SEGMENT.check3;
+  const bool running = sensor.state == Qmi8658::State::Running;
+  sensor.poll(millis(), true);   // a tap is short, so no reading should wait for the picture
+  if (running) {
+    p.gz = tiltmotion::intoPanel(sensor.down.z, mirrored);
+    const tiltmotion::Turning t = turningFor(SEGMENT, false);
+    p.turnX = t.x; p.turnY = t.y; p.turnZ = t.z;
+    // what the accelerometer shows more than gravity is the push. 0 until the gyroscope knows its zero; then it is in the gravity
+    toPanel(sensor.down.pushX, sensor.down.pushY, rotation, mirrored, p.pushX, p.pushY);
+    toSegment(SEGMENT, p.pushX, p.pushY);
+    p.pushZ = tiltmotion::intoPanel(sensor.down.pushZ, mirrored);
+    // Has the case been tapped since the last frame? The state is only there if this is not the first one
+    const auto *old = reinterpret_cast<const tiltmesh::Mesh::Header *>(SEGENV.data);
+    const float least = 0.5f * exp2f(-4.0f * SEGMENT.custom3 / 31.0f);   // 0.5 to 0.03 g
+    const tiltknock::Knock &k = sensor.knock;
+    if (old && SEGENV.dataSize() >= sizeof(*old) && old->magic == tiltmesh::MAGIC && old->knocks != k.count && k.strength > least) {
+      float jx, jy;   // the sensor shows how the panel jumped, toPanel() shows what things on it feel: the other way round
+      toPanel(k.acc[0], k.acc[1], rotation, mirrored, jx, jy);
+      toSegment(SEGMENT, jx, jy);
+      const float side = min(SEG_W, SEG_H);
+      tiltknock::whereTapped(-jx, -jy, -tiltmotion::intoPanel(k.acc[2], mirrored), turnedFor(SEGMENT, k.rate[0], k.rate[1], k.rate[2]),
+                             SEG_W / side, SEG_H / side, p.tapX, p.tapY);
+      p.tap = constrain(0.8f + 0.2f * log2f(k.strength / least), 0.8f, 1.5f);
+    }
+  }
+  if (!playGame(mesh, p, 3 + SEGMENT.intensity * 10 / 256, 0.0f)) return;
+  mesh.hd->knocks = sensor.knock.count;
+
+  const unsigned long t0 = micros();
+  const unsigned w = SEG_W, h = SEG_H;
+  lastAreaUse = millis();
+  if (!ensure(gridMem, gridSize, tiltmesh::Mesh::pictureSize(w, h))) {
+    errorFlag = ERR_NORAM;
+    SEGMENT.fill(SEGCOLOR(0));
+    return;
+  }
+  uint32_t lut[256];
+  if (SEGMENT.palette == 0) for (unsigned i = 0; i < 256; i++) lut[i] = synthColor(i);
+  else                      jellyColors(lut);
+  p.colors = lut;
+  mesh.render(p, gridMem);
+  for (unsigned y = 0; y < h; y++)
+    for (unsigned x = 0; x < w; x++) {
+      const uint8_t *px = mesh.pixel(x, y);
+      SEGMENT.setPixelColorXY(int(x), int(y), RGBW32(px[0], px[1], px[2], 0));
+    }
+  shown          = Shown::Mesh;
+  shownParticles = mesh.hd->tapped;
+  shownHoles     = min(int(sensor.knock.strength * 100.0f), 999);
+  shownStepMs    = mesh.hd->stepMs + (micros() - t0) * 0.001f;
+  sensor.poll(millis(), true);
+}
+static const char _data_FX_MODE_TILT_MESH[] PROGMEM =
+  "Tilt Mesh@!,Knots,Softness,Line width,Tap sensitivity,Swings long,Demo (no sensor),Taps;;!;2;sx=128,ix=136,c1=128,c2=20,c3=18,o1=0,o3=1,pal=0";
+
+
 class TiltFluidUsermod : public Usermod {
   private:
     static const char _name[];
     static const char _rotation[];
     static const char _mirror[];
+    static const char _particles[];
 
-    uint8_t _effectId = 255, _sandId = 255, _mazeId = 255, _lavaId = 255, _glassId = 255, _holesId = 255, _mercuryId = 255, _sketchId = 255, _gelloId = 255, _windowId = 255, _inkId = 255, _levelId = 255, _hologramId = 255, _tilesId = 255, _pendulumId = 255;
+    uint8_t _effectId = 255, _sandId = 255, _mazeId = 255, _lavaId = 255, _glassId = 255, _holesId = 255, _mercuryId = 255, _sketchId = 255, _gelloId = 255, _windowId = 255, _inkId = 255, _levelId = 255, _hologramId = 255, _tilesId = 255, _pendulumId = 255, _breakoutId = 255, _meshId = 255;
 
     // calibration: requested from the web task, done in loop()
     enum class Calibration : uint8_t { None, Done, NotUpright, NoSensor };
@@ -1306,7 +1433,7 @@ class TiltFluidUsermod : public Usermod {
     const Segment &effectSegment() const {
       for (unsigned i = 0; i < strip.getSegmentsNum(); i++) {
         const Segment &seg = strip.getSegment(i);
-        if (seg.isActive() && (seg.mode == _effectId || seg.mode == _sandId || seg.mode == _mazeId || seg.mode == _lavaId || seg.mode == _glassId || seg.mode == _holesId || seg.mode == _mercuryId || seg.mode == _sketchId || seg.mode == _gelloId || seg.mode == _windowId || seg.mode == _inkId || seg.mode == _levelId || seg.mode == _hologramId || seg.mode == _tilesId || seg.mode == _pendulumId)) return seg;
+        if (seg.isActive() && (seg.mode == _effectId || seg.mode == _sandId || seg.mode == _mazeId || seg.mode == _lavaId || seg.mode == _glassId || seg.mode == _holesId || seg.mode == _mercuryId || seg.mode == _sketchId || seg.mode == _gelloId || seg.mode == _windowId || seg.mode == _inkId || seg.mode == _levelId || seg.mode == _hologramId || seg.mode == _tilesId || seg.mode == _pendulumId || seg.mode == _breakoutId || seg.mode == _meshId || seg.mode == FX_MODE_PARTICLEPIT || seg.mode == FX_MODE_PARTICLEBOX)) return seg;
       }
       return strip.getMainSegment();
     }
@@ -1349,7 +1476,7 @@ class TiltFluidUsermod : public Usermod {
 
     void loop() override {
       const unsigned long now = millis();
-      const bool inUse = everUsed && now - lastUse < 1000;
+      const bool inUse = (everUsed && now - lastUse < 1000) || (everAsked && now - lastAsked < 1000);
       sensor.poll(now, inUse || _calibrate);
       if (_calibrate) calibrate(now);
       // the effects get their work areas again on the next frame, nothing in them has to survive
@@ -1357,6 +1484,21 @@ class TiltFluidUsermod : public Usermod {
         freeWorkAreas();
         fluidAreas = false;
       }
+    }
+
+    uint16_t getId() override { return USERMOD_ID_TILT_FLUID; }
+
+    // The sensor for PS Ballpit and PS Box in FX.cpp, in the directions of the panel
+    bool getUMData(um_data_t **data) override {
+      if (!data || !um_data || !particles) return false;
+      lastAsked = millis();   // from now on it is read often
+      everAsked = true;
+      *data = um_data;
+      motion[5] = sensor.state == Qmi8658::State::Running;   // not yet, or it was lost: they run by themselves for now
+      toPanel(sensor.down.x, sensor.down.y, rotation, mirrored, motion[0], motion[1]);
+      toPanel(sensor.down.pushX, sensor.down.pushY, rotation, mirrored, motion[2], motion[3]);
+      motion[4] = tiltmotion::turningOnPanel(sensor.gyro.x, sensor.gyro.y, sensor.gyro.z, rotation, mirrored).z;
+      return true;
     }
 
     // {"TiltFluid":{"calibrate":true}}
@@ -1421,6 +1563,8 @@ class TiltFluidUsermod : public Usermod {
           case Shown::Level: snprintf_P(text, sizeof(text), PSTR("level, %.1f"), shownStepMs); break;
           case Shown::Tiles: snprintf_P(text, sizeof(text), PSTR("%u points, record %u, largest %lu, %.1f"), shownParticles, shownHoles, 1ul << shownFalls, shownStepMs); break;
           case Shown::Pendulum: snprintf_P(text, sizeof(text), PSTR("energy %u %%, %.1f"), shownParticles, shownStepMs); break;
+          case Shown::Breakout: snprintf_P(text, sizeof(text), PSTR("%u points, record %u, level %u, balls %u, %.1f"), shownParticles, shownHoles, shownFalls, shownSteps, shownStepMs); break;
+          case Shown::Mesh: snprintf_P(text, sizeof(text), PSTR("%u waves, last tap %u.%02u g, %.1f"), shownParticles, shownHoles / 100, shownHoles % 100, shownStepMs); break;
           case Shown::Hologram: {
             static const char *const names[] = { "bands", "ice", "tiles", "rays", "cosmos" };
             snprintf_P(text, sizeof(text), PSTR("%s, %.1f"), names[shownParticles % tiltholo::PATTERNS], shownStepMs);
@@ -1437,6 +1581,7 @@ class TiltFluidUsermod : public Usermod {
       JsonObject top = root.createNestedObject(FPSTR(_name));
       top[FPSTR(_rotation)] = rotation;
       top[FPSTR(_mirror)]   = mirrored;
+      top[FPSTR(_particles)] = particles;
     }
 
     bool readFromConfig(JsonObject &root) override {
@@ -1446,6 +1591,7 @@ class TiltFluidUsermod : public Usermod {
       bool m = mirrored;
       bool complete = getJsonValue(top[FPSTR(_rotation)], r);
       complete &= getJsonValue(top[FPSTR(_mirror)], m);
+      complete &= getJsonValue(top[FPSTR(_particles)], particles);
       rotation = r & 3;
       mirrored = m;
       return complete;
@@ -1455,13 +1601,15 @@ class TiltFluidUsermod : public Usermod {
       oappend(F("dd=addDropdown('TiltFluid','rotation');"
                 "addOption(dd,'0',0);addOption(dd,'90',1);addOption(dd,'180',2);addOption(dd,'270',3);"
                 "addInfo('TiltFluid:rotation',1,'&deg; clockwise (set by the button on the Info page)');"
-                "addInfo('TiltFluid:mirror',1,'if the fluid runs uphill to the left and right');"));
+                "addInfo('TiltFluid:mirror',1,'if the fluid runs uphill to the left and right');"
+                "addInfo('TiltFluid:particles',1,'PS Ballpit and PS Box follow the sensor too');"));
     }
 };
 
 const char TiltFluidUsermod::_name[]     PROGMEM = "TiltFluid";
 const char TiltFluidUsermod::_rotation[] PROGMEM = "rotation";
 const char TiltFluidUsermod::_mirror[]   PROGMEM = "mirror";
+const char TiltFluidUsermod::_particles[] PROGMEM = "particles";
 
 // Not inside of the class: there the compiler keeps the constants of all effects together, too far away for the last ones
 // to reach ("l32r: literal target out of range")
@@ -1481,6 +1629,14 @@ void TiltFluidUsermod::setup() {
   _hologramId = strip.addEffect(255, &mode_tilt_hologram, _data_FX_MODE_TILT_HOLOGRAM);
   _tilesId  = strip.addEffect(255, &mode_tilt_2048, _data_FX_MODE_TILT_2048);
   _pendulumId = strip.addEffect(255, &mode_tilt_pendulum, _data_FX_MODE_TILT_PENDULUM);
+  _breakoutId = strip.addEffect(255, &mode_tilt_breakout, _data_FX_MODE_TILT_BREAKOUT);
+  _meshId   = strip.addEffect(255, &mode_tilt_mesh, _data_FX_MODE_TILT_MESH);
+  um_data = new um_data_t;
+  um_data->u_size = 1;
+  um_data->u_type = new um_types_t[1];
+  um_data->u_data = new void*[1];
+  um_data->u_type[0] = UMT_FLOAT_ARR;
+  um_data->u_data[0] = motion;
   if (startBus()) sensor.begin();
 }
 

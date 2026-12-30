@@ -12,6 +12,9 @@ The usermod is licensed under the EUPL v1.2 or later, like WLED itself (see `LIC
 | `sketch_core.h` (Tilt Sketch), `window_core.h` (Tilt Window), `grid_core.h`, `motion_core.h` (the IMU) | Written for this project, not based on another project's code. |
 | `holo_core.h` (Tilt Hologram), `glide_core.h`, `pendulum_core.h` (Tilt Pendulum) | Written for this project, not based on another project's code. The pendulum solves the well-known equations of the double pendulum with the Runge-Kutta method. |
 | `tiles_core.h` (Tilt 2048) | Written for this project. The rules are those of the game [2048](https://github.com/gabrielecirulli/2048) by Gabriele Cirulli; no code was taken from it. |
+| `breakout_core.h` (Tilt Breakout) | Written for this project. The rules follow the classic games *Breakout* (Atari, 1976) and *Arkanoid* (Taito, 1986), whose names belong to their owners; no code, graphics or levels were taken from them. |
+| `mesh_core.h` (Tilt Mesh), `knock_core.h` (taps on the case) | Written for this project, not based on another project's code. |
+| `wled00/FXballs.h` (how the balls move in PS Ballpit and PS Box) | Written for this project. The two effects and the particle system that draws them are by Damian Schneider (DedeHai), part of WLED, EUPL v1.2. |
 | `tilt_fluid.cpp` (sensor driver, effects, settings) | Written for this project against the usermod and effect API of [WLED](https://github.com/wled/WLED), EUPL v1.2. No sensor library is used. |
 | Small well-known building blocks | The xorshift32 random generator (George Marsaglia), the fast inverse square root known from Quake III, metaballs (Jim Blinn), and mixing constants from xxHash (Yann Collet) and hash-prospector (Chris Wellons). Used as published techniques. |
 

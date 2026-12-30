@@ -1,12 +1,12 @@
 # Tilt effects
 
-Fourteen 2D effects that follow an IMU, that is an accelerometer and a gyroscope: **Tilt Fluid** (water), **Tilt Sand**, **Tilt Maze**, **Tilt Lava**, **Tilt Hourglass**, **Tilt Holes** (the wooden labyrinth game), **Tilt Mercury** (silver drops), **Tilt Sketch** (a magic drawing board), **Tilt Gello** (a blob of jelly), **Tilt Window** (a 3D room behind the panel), **Tilt Ink** (coloured ink in water), **Tilt Hologram** (holographic foil), **Tilt 2048** (the game with sliding tiles) and **Tilt Pendulum** (a double pendulum that draws a neon line). With them comes **Tilt Level**, a spirit level that shows all readings of the IMU. Made for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix) with its built-in QMI8658 IMU and HUB75 panels.
+Sixteen 2D effects that follow an IMU, that is an accelerometer and a gyroscope: **Tilt Fluid** (water), **Tilt Sand**, **Tilt Maze**, **Tilt Lava**, **Tilt Hourglass**, **Tilt Holes** (the wooden labyrinth game), **Tilt Mercury** (silver drops), **Tilt Sketch** (a magic drawing board), **Tilt Gello** (a blob of jelly), **Tilt Window** (a 3D room behind the panel), **Tilt Ink** (coloured ink in water), **Tilt Hologram** (holographic foil), **Tilt 2048** (the game with sliding tiles), **Tilt Pendulum** (a double pendulum that draws a neon line), **Tilt Breakout** (a ball, a paddle and a wall of bricks) and **Tilt Mesh** (an elastic mesh that swings). With them comes **Tilt Level**, a spirit level that shows all readings of the IMU. Two effects of WLED itself, [PS Ballpit and PS Box](#ps-ballpit-and-ps-box), follow the sensor as well. Made for the [Waveshare ESP32-S3-RGB-Matrix](https://docs.waveshare.com/ESP32-S3-RGB-Matrix) with its built-in QMI8658 IMU and HUB75 panels.
 
 The pictures are rendered on a PC with the same code that runs on the panel.
 
 ## Demo mode: without an IMU
 
-All fourteen effects also run without a sensor (Tilt Level then says *NO IMU*, or shows made-up movements with *Demo*). When none is found, this happens automatically:
+All sixteen effects also run without a sensor (Tilt Level then says *NO IMU*, or shows made-up movements with *Demo*). When none is found, this happens automatically:
 
 | Effect | Without a sensor | Switch it on with a sensor |
 |---|---|---|
@@ -16,7 +16,8 @@ All fourteen effects also run without a sensor (Tilt Level then says *NO IMU*, o
 | Tilt Window | The view moves by itself | *Demo (no sensor)* |
 | Tilt Hologram | The foil tilts by itself | *Demo (no sensor)* |
 | Tilt Pendulum | It gets a push every few seconds | *Demo (no sensor)* |
-| Tilt 2048 | Plays by itself | *Demo (plays by itself)* |
+| Tilt Mesh | It is tilted, shoved and tapped | *Demo (no sensor)* |
+| Tilt 2048, Tilt Breakout | Play by themselves | *Demo (plays by itself)* |
 | Tilt Maze, Tilt Holes | The ball finds the way to the goal by itself | *Demo (plays by itself)* |
 | Tilt Sketch | Draws flowers and stars and wipes them | *Demo (draws by itself)* |
 | Tilt Lava | The lamp stands upright | *Ignore tilt* |
@@ -327,6 +328,69 @@ Two arms, one hanging on the end of the other, swing around the middle of the pa
 
 Colours: palette **Default** runs from mint over electric blue, violet and magenta to orange and back; any other palette works too, its black places are filled. *Arms* is the second colour slot and sets their colour, not how bright they are; black = grey. The Info page shows the energy: 100 % is enough to stand on its head. For panels from 4x4 to 255x255; the drawing is a circle in the middle, as high as the shorter side.
 
+## Tilt Breakout
+
+<img src="../../images/motionmatrix/breakout.gif" width="256" alt="Tilt Breakout, preview">
+
+A ball, a paddle and a wall of bricks. **The tilt of the panel moves the paddle**: every angle is a place, so the paddle stops when the hand stops. Level is the middle, about 21° to the side is the edge.
+
+- **Upright**, turn the panel like a steering wheel. **Lying flat or leaning**, tip its right or left side down. Lying flat it can also be turned like the knob of the old console; that needs the **gyroscope**.
+- **Where the ball meets the paddle** decides where it goes: in the middle straight up, near the ends up to 60° to the side. The ball leaves the paddle by itself after a moment.
+- The game starts with three balls; the dots in the lower left corner are the ones in reserve. It gets faster while you play.
+- **At the end** the points are shown, with the record below them (in a rainbow if it is a new one), then the next game starts. The record is lost after a restart or another effect.
+- **If nobody moves the panel for 15 seconds** it plays by itself, and the next movement (about 6°) starts your game.
+
+**With *Arkanoid* on** (the default) there are eight patterns of walls, from the second level on with silver bricks that take two hits. Some bricks drop a capsule; catch it with the paddle:
+
+| Capsule | Gives |
+|---|---|
+| Blue | A wider paddle for 14 seconds |
+| Orange | A slower ball |
+| Turquoise | Two more balls |
+| Red | A laser that fires by itself for 7 seconds |
+| Pink | One more ball in reserve, rare |
+
+**With it off** it is the game of 1976: always the full wall in red, orange, green and yellow, worth 7, 5, 3 and 1 points, no capsules. The ball gets faster after 4 and 12 hits and when it reaches the orange and the red bricks, and the paddle shrinks once the ball has touched the ceiling.
+
+| Control | Does |
+|---|---|
+| Speed | Slow motion to double speed (middle = normal). The paddle follows the hand at the same speed |
+| Paddle width | 10 to 40 % of the panel, default 22 % |
+| Tilt force | How far to tilt for the edge: 46° to 10°, default 21° |
+| Rows | 3 to 9 rows of bricks, default 6; less if they do not fit |
+| Balls | 1 to 9 per game, default 3; counts from the next game on |
+| Arkanoid | On: patterns, silver bricks and capsules. Off: the game of 1976. A change starts a new game |
+| Demo (plays by itself) | Also used automatically when no sensor is found. Its points do not count for the record |
+| New game | Works like a button: every click, on or off, starts again; the record stays. A preset stores its position, so loading one can also start a new game |
+
+Colours: palette **Default** has the colours of the chosen game; another palette colours the rows from top to bottom. *Paddle* and *Ball* are the second and third colour slots (black = white). The background is black. Points, record, level and balls are on the Info page. For panels from 16×16 to 255×255.
+
+## Tilt Mesh
+
+<img src="../../images/motionmatrix/mesh.gif" width="256" alt="Tilt Mesh, preview">
+
+An elastic mesh of shining knots, joined by lines, in front of perfect black.
+
+- **Its four corners are fixed to the corners of the panel** and never move; the rest hangs between them like a net. What would leave the panel lies against its edge.
+- **Push or shake the panel** and the knots are left behind, then the mesh swings and comes to rest. What comes nearer to the viewer is larger and brighter.
+- **Tilt it** and it hangs down to the side that is lower; lying on its back it sags into the panel.
+- **Turn it** like a steering wheel and the mesh twists; tip an edge away and the knots there seem to come nearer. That needs the **gyroscope**.
+- **Tap the case with a finger** and a white shock wave runs over the mesh, with a coloured tail, and throws it towards the viewer. It starts about where you tapped: on the front the gyroscope feels which corner gave way, on the edge the accelerometer feels from which side the push came. Up to four waves run at the same time.
+- Left alone it moves in a slow, small swell, so that it is seen to have depth.
+
+| Control | Does |
+|---|---|
+| Speed | Slow motion to double speed (middle = normal) |
+| Knots | 3 to 12 along the shorter side of the panel, default 8 |
+| Softness | Taut (small, quick trembling) to loose (hangs down, large, slow swings) |
+| Line width | A thin line to about 4 to 5 pixels on 64×64, less with many knots, so that black stays between the lines; 0 = no lines, only the shining points |
+| Tap sensitivity | How light a tap may be. If it misses your taps, turn it up; if waves come by themselves, turn it down |
+| Swings long | On: it goes on swinging for longer after a movement |
+| Demo (no sensor) | It is tilted, shoved and tapped by itself. Also used automatically when no sensor is found |
+| Taps | The last checkbox, with the heart. On (default): a tap on the case sends a wave. Off: no waves, not in the demo either |
+
+Palette **Default** runs from cyan at the top over blue, violet and magenta to orange at the bottom; any other palette works too, its black places are filled. The Info page shows the number of waves and how hard the last tap was, which helps to set *Tap sensitivity*. A strong jerk can also send a wave; steady shaking does not. For panels from 8×8 to 255×255.
+
 ## Tilt Level
 
 <img src="../../images/motionmatrix/level.gif" width="256" alt="Tilt Level, preview">
@@ -349,6 +413,21 @@ A test screen for the IMU: a spirit level and all six readings of the accelerome
 
 The accelerometer has a small error of its own that is not corrected, so the level can be off by a degree or more; the size of it on this board was not measured. On 64×32 the screen has a layout of its own, on smaller panels only the bubble is shown, on larger ones everything grows.
 
+## PS Ballpit and PS Box
+
+<img src="../../images/motionmatrix/ps-ballpit.gif" width="256" alt="PS Ballpit, preview"> <img src="../../images/motionmatrix/ps-box.gif" width="256" alt="PS Box, preview">
+
+Two effects of WLED itself that follow the motion sensor in this fork. They keep their names, numbers and sliders, and there is nothing to switch on: with a sensor they use it, without one they run as in WLED. The colours in the pictures are simplified.
+
+| Effect | With the sensor |
+|---|---|
+| PS Ballpit | The balls fall straight to where the panel is down, at any angle, and collect there, also in a corner. *Speed* sets how fast. *Ground* (on by default) makes all four edges solid. Without it the balls fall through, and *Walls* makes only the edges solid that are not down. *Cylinder* does nothing |
+| PS Box | The panel is the box: the balls roll to where it is down. *Tilt* and *Speed* set how fast (0 = not at all). *Random* and *Sloshing* do nothing. *Washing Machine* still turns by itself, without the sensor |
+
+- With the sensor a simulation of its own moves the balls (`wled00/FXballs.h`), and the particle system of WLED only draws them. At most 62 % of the panel is filled, so that they can still move.
+- A push or a shake moves the balls too, a level panel holds them until it is tilted by about 7 degrees, and a level panel that is turned like a plate leaves them behind and flings them outwards.
+- To have the effects as they are in WLED, untick `particles` in Config → Usermods → TiltFluid.
+
 ## IMU: accelerometer and gyroscope
 
 The QMI8658 on the board is a six-axis IMU (inertial measurement unit): an accelerometer and a gyroscope in one chip. All effects use both.
@@ -358,7 +437,7 @@ The QMI8658 on the board is a six-axis IMU (inertial measurement unit): an accel
 | Tilt Fluid, Tilt Sand, Tilt Mercury | Turn a panel that lies flat like a plate: the water, sand or metal is left behind, flies outwards and runs in curves. On an upright panel this is weaker, because gravity is stronger there |
 | Tilt Maze, Tilt Holes, Tilt Sketch, Tilt Lava, Tilt Hourglass | "Down" stays steady: pushing or shaking the panel hardly looks like a tilt any more |
 | Tilt Sand, Tilt Lava, Tilt Hourglass, Tilt Mercury | A shake is felt in every direction, also to the side |
-| Tilt Gello, Tilt Window, Tilt Sketch, Tilt Ink, Tilt Hologram, Tilt 2048, Tilt Pendulum | See their sections |
+| Tilt Gello, Tilt Window, Tilt Sketch, Tilt Ink, Tilt Hologram, Tilt 2048, Tilt Pendulum, Tilt Breakout, Tilt Mesh | See their sections |
 
 - A gyroscope shows a few degrees per second even when it is still. The usermod finds this error by itself whenever the panel has not moved for a second (15 seconds while no Tilt effect runs), also later on, when it gets warm. **So put the panel down for a moment after switching it on.** Until then the effects work with the accelerometer alone and the Info page says *looks for its zero, keep the panel still*.
 - The Info page shows the rates in degrees per second. *clockwise* is as you see it from the front.
@@ -372,7 +451,7 @@ The Info page also shows the sensor reading and the time one step of the simulat
 
 ## Good to know
 
-- **Presets store the effect by number.** In WLED 16.1.0 the numbers are 142 (Fluid), 169 (Sand), 170 (Maze), 171 (Lava), 223 (Hourglass; it was 220 in 16.0.1, which is now Analog Clock, so save hourglass presets again after the update), 224 (Holes), 225 (Mercury), 226 (Sketch), 227 (Gello), 228 (Window), 229 (Ink), 230 (Level), 231 (Hologram), 232 (2048) and 233 (Pendulum). They can change with another WLED version, and other firmware plays another effect for them.
+- **Presets store the effect by number.** In WLED 16.1.0 the numbers are 142 (Fluid), 169 (Sand), 170 (Maze), 171 (Lava), 223 (Hourglass; it was 220 in 16.0.1, which is now Analog Clock, so save hourglass presets again after the update), 224 (Holes), 225 (Mercury), 226 (Sketch), 227 (Gello), 228 (Window), 229 (Ink), 230 (Level), 231 (Hologram), 232 (2048), 233 (Pendulum), 234 (Breakout) and 235 (Mesh). They can change with another WLED version, and other firmware plays another effect for them.
 - **I2C.** If the saved config has I2C pins -1/-1, the usermod starts the bus itself on the pins of the board (SDA 47, SCL 48 on the Waveshare), so -1/-1 does not switch I2C off in this build. The bus runs at 400 kHz. For other wiring set the I2C pins in WLED, or build with `-D TILT_FLUID_SDA=... -D TILT_FLUID_SCL=...`.
 - **When no Tilt effect runs,** the sensor is still read twice a second for the Info page, which always shows its reading and the calibration button.
 - **Hourglass size.** It needs a segment from 7x14 to 255x255 pixels; outside that range only a plain colour is shown.
@@ -384,11 +463,13 @@ The Info page also shows the sensor reading and the time one step of the simulat
 |---|---|
 | `tilt_fluid.cpp` | Sensor, effects, settings, Info page |
 | `motion_core.h` | The IMU: directions of the panel, zero of the gyroscope, both parts of the sensor together, forces while the panel is turned |
-| `fluid_core.h`, `sand_core.h`, `maze_core.h`, `holes_core.h`, `lava_core.h`, `glass_core.h`, `mercury_core.h`, `sketch_core.h`, `gello_core.h`, `window_core.h`, `ink_core.h`, `holo_core.h`, `tiles_core.h`, `pendulum_core.h` | The simulations, without any WLED or Arduino code, so they also run on a PC. `holes_core.h` is built on `maze_core.h`; `grid_core.h` has what the games share, `glide_core.h` how light glides over a panel that is tilted |
+| `fluid_core.h`, `sand_core.h`, `maze_core.h`, `holes_core.h`, `lava_core.h`, `glass_core.h`, `mercury_core.h`, `sketch_core.h`, `gello_core.h`, `window_core.h`, `ink_core.h`, `holo_core.h`, `tiles_core.h`, `pendulum_core.h`, `breakout_core.h`, `mesh_core.h` | The simulations, without any WLED or Arduino code, so they also run on a PC. `holes_core.h` is built on `maze_core.h`; `grid_core.h` has what the games share, `glide_core.h` how light glides over a panel that is tilted |
+| `knock_core.h` | Feels a tap on the case and about where it was, for Tilt Mesh. Also without any WLED code |
 | `imu_core.h` | The screen of Tilt Level, also without WLED code |
+| `../../wled00/FX.cpp` | PS Ballpit and PS Box; `getBalls()` there gets the readings through `getUMData()`, `../../wled00/FXballs.h` moves the balls. Test: `bash test/particles_test.sh` |
 | `test/` | PC tests and the preview generators. Example: `cd test && g++ -O2 -std=c++17 -pthread level.cpp -o /tmp/level && /tmp/level` |
 | `THIRD_PARTY.md` | Origin of the code and licences |
 
 ## Tested
 
-At 64x64 (two chained 64x32 panels) with the default sliders on the Waveshare board: Fluid 34-42 fps, Window about 41 fps, the other effects 43 fps (Maze, Lava, Hourglass, Holes and Sketch were last measured before all effects used the gyroscope). Mercury needs more time with more metal: 34 fps at the largest Amount, 24 fps with the highest Speed as well. The PC tests cover panel sizes from 2x2 to 255x255, extreme slider values, broken sensor input and memory errors (ASan, UBSan). Other boards and sensors have not been tried.
+At 64x64 (two chained 64x32 panels) with the default sliders on the Waveshare board: Fluid 34-42 fps, Window about 41 fps, PS Ballpit, PS Box and the other effects 43 fps (Maze, Lava, Hourglass, Holes and Sketch were last measured before all effects used the gyroscope). Mesh needs more time with thicker lines: 24-33 fps at the largest *Line width*. Mercury needs more time with more metal: 34 fps at the largest Amount, 24 fps with the highest Speed as well. The PC tests cover panel sizes from 2x2 to 255x255, extreme slider values, broken sensor input and memory errors (ASan, UBSan). Other boards and sensors have not been tried.
